@@ -142,14 +142,14 @@ class GuardTest(unittest.TestCase):
             with self.assertRaises(guard.RollbackGuardError):
                 guard.read_live_latch()
 
-    def run_apply(self, states):
+    def run_apply(self, states, apply_error=None):
         with tempfile.TemporaryDirectory() as d, contextlib.chdir(d):
             with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(Path(d) / "summary.md")}):
                 with patch.object(sys, "argv", ["terraform_apply.py", '["ecs"]']):
                     with patch.object(apply, "prepare"), patch.object(apply, "create_plan", return_value=self.saved):
                         with patch.object(apply, "render_summary", return_value="summary\n"):
                             with patch.object(guard, "read_live_latch", side_effect=states):
-                                with patch.object(apply.subprocess, "run") as command:
+                                with patch.object(apply.subprocess, "run", side_effect=apply_error) as command:
                                     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                                         with self.assertRaises(guard.RollbackGuardError):
                                             apply.main()
@@ -164,6 +164,28 @@ class GuardTest(unittest.TestCase):
     def test_actual_apply_entrypoint_reports_race_after_apply(self):
         calls, summary = self.run_apply([self.armed, self.tripped])
         self.assertEqual(calls, 1)
+        self.assertIn("inspect ALB routing immediately", summary)
+
+    def test_partial_apply_failure_still_detects_latch_change(self):
+        error = subprocess.CalledProcessError(1, ["terraform", "apply"])
+        calls, summary = self.run_apply([self.armed, self.tripped], error)
+        self.assertEqual(calls, 1)
+        self.assertIn("exited with code 1", summary)
+        self.assertIn("inspect ALB routing immediately", summary)
+
+    def test_partial_apply_failure_unchanged_latch_still_requires_inspection(self):
+        error = subprocess.CalledProcessError(1, ["terraform", "apply"])
+        calls, summary = self.run_apply([self.armed, self.armed], error)
+        self.assertEqual(calls, 1)
+        self.assertIn("post-check matched", summary)
+        self.assertIn("inspect ALB routing immediately", summary)
+
+    def test_partial_apply_failure_postcheck_unavailable(self):
+        error = subprocess.CalledProcessError(1, ["terraform", "apply"])
+        calls, summary = self.run_apply(
+            [self.armed, guard.RollbackGuardError("read failed")], error)
+        self.assertEqual(calls, 1)
+        self.assertIn("latch could not be verified", summary)
         self.assertIn("inspect ALB routing immediately", summary)
 
 

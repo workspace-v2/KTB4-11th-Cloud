@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reproduce stale saved-plan behavior with the real CLI; no AWS provider or remote state access."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / ".github" / "scripts"))
 import terraform_rollback_guard as rollback_guard
+import terraform_apply as apply_wrapper
 
 HCL = """
 terraform {
@@ -23,6 +25,10 @@ terraform {
 }
 variable "desired_green" {
   type = number
+}
+variable "simulate_partial" {
+  type = bool
+  default = false
 }
 data "local_file" "latch" {
   filename = "${path.module}/latch.json"
@@ -38,7 +44,7 @@ resource "terraform_data" "route" {
   input = local.effective_green
   triggers_replace = local.effective_green
   provisioner "local-exec" {
-    command = "printf '%s' '${self.input}' > routing.txt"
+    command = var.simulate_partial ? "python3 partial_failure.py ${self.input}" : "printf '%s' '${self.input}' > routing.txt"
   }
 }
 """
@@ -111,6 +117,53 @@ def main():
         tf("apply", "-input=false", "-no-color", "fresh.tfplan", capture=True)
         assert route() == 0
         print("FRESH_PLAN: tripped latch -> Green 0")
+
+        # An actual nonzero Terraform Apply after a simulated external rollback
+        # and listener side effect. No AWS APIs; all effects are temporary files.
+        (root / "latch.json").write_text(json.dumps({"value": "armed", "version": 3}))
+        (root / "partial_failure.py").write_text(
+            "import json,sys\n"
+            "from pathlib import Path\n"
+            "Path('latch.json').write_text(json.dumps({'value':'tripped','version':4}))\n"
+            "Path('routing.txt').write_text('0')\n"
+            "Path('routing.txt').write_text(sys.argv[1])\n"
+            "sys.exit(1)\n"
+        )
+        tf("plan", "-input=false", "-no-color", "-var=desired_green=50",
+           "-var=simulate_partial=true", "-out=partial.tfplan", capture=True)
+        partial_saved = json.loads(tf("show", "-json", "partial.tfplan", capture=True))
+        partial_latch = partial_saved["planned_values"]["outputs"]["latch_snapshot"]["value"]
+        assert partial_latch == {"value": "armed", "version": 3}
+        partial_before = {**before, **partial_latch}
+        partial_plan = {"resource_changes": [{
+            "address": rollback_guard.LATCH_ADDRESS,
+            "type": "aws_ssm_parameter", "mode": "managed",
+            "change": {"actions": ["no-op"], "before": partial_before, "after": partial_before},
+        }]}
+        def prepare_partial(_root, path):
+            path.write_bytes((root / "partial.tfplan").read_bytes())
+            return partial_plan
+        def read_fixture():
+            data = json.loads((root / "latch.json").read_text())
+            return rollback_guard.Snapshot(data["value"], data["version"], arn)
+        with contextlib.chdir(root), patch.dict(os.environ, {
+            **env, "GITHUB_STEP_SUMMARY": str(root / "step-summary.md")
+        }, clear=True), patch.object(sys, "argv", ["terraform_apply.py", '["ecs"]']), \
+                patch.object(apply_wrapper, "prepare"), \
+                patch.object(apply_wrapper, "create_plan", side_effect=prepare_partial), \
+                patch.object(apply_wrapper, "render_summary", return_value="local fixture\n"), \
+                patch.object(apply_wrapper, "root_dir", return_value=str(root)), \
+                patch.object(rollback_guard, "read_live_latch", side_effect=read_fixture):
+            try:
+                apply_wrapper.main()
+            except rollback_guard.RollbackGuardError as error:
+                assert "exited with code" in str(error) and "inspect ALB routing immediately" in str(error)
+                assert "Apply completed" not in (root / "step-summary.md").read_text()
+                assert route() == 50 and read_fixture().value == "tripped"
+                print("PARTIAL_APPLY: nonzero exit, Green=50/latch=tripped detected; deployment failed")
+            else:
+                raise AssertionError("Partial Apply was not detected")
+
 
 if __name__ == "__main__":
     main()

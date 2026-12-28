@@ -66,11 +66,26 @@ def main() -> None:
                     guard.check_before()
 
                 # Terraform의 진행 상황과 오류를 즉시 job 로그에 전달한다.
-                subprocess.run(
-                    ["terraform", f"-chdir={root_dir(root)}", "apply", "-input=false", "-no-color", str(plan_path)],
-                    text=True,
-                    check=True,
-                )
+                try:
+                    subprocess.run(
+                        ["terraform", f"-chdir={root_dir(root)}", "apply", "-input=false", "-no-color", str(plan_path)],
+                        text=True,
+                        check=True,
+                    )
+                except subprocess.CalledProcessError as apply_error:
+                    if guard is None:
+                        raise
+                    # Apply may have changed the listener before failing on another
+                    # resource. Always check the latch, even on a nonzero exit.
+                    prefix = f"Terraform Apply exited with code {apply_error.returncode}; "
+                    try:
+                        guard.check_after()
+                    except RollbackGuardError as verification_error:
+                        raise RollbackGuardError(prefix + str(verification_error)) from apply_error
+                    raise RollbackGuardError(
+                        prefix + "latch post-check matched, but Apply may have partially changed "
+                        "resources; inspect ALB routing immediately before re-planning."
+                    ) from apply_error
                 if guard is not None:
                     guard.check_after()
         except (subprocess.CalledProcessError, RollbackGuardError) as error:

@@ -4,6 +4,8 @@ on:
     branches: [feat/p1-rollback-safety]
     paths:
       - 'docs/experiments/p1-rollback/reproduce_saved_plan.py'
+      - 'docs/experiments/p1-rollback/verify_migration_http.py'
+      - 'docs/experiments/p1-rollback/backend-check/**'
       - '.github/workflows/p1-local-plan-lab.yml'
       - '.github/scripts/terraform_rollback_guard.py'
       - '.github/scripts/terraform_apply.py'
@@ -25,7 +27,48 @@ jobs:
           terraform_wrapper: false
       - name: Test apply wrapper and rollback guard
         run: |
+          python3 -m unittest discover -s ecs/tests -p 'test_backend_rollback.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_terraform_apply.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_terraform_rollback_guard.py' -v
       - name: Reproduce saved-plan race without AWS
         run: python3 docs/experiments/p1-rollback/reproduce_saved_plan.py
+      - name: Verify loopback migration and 5xx rollback
+        run: python3 docs/experiments/p1-rollback/verify_migration_http.py
+  backend-concurrency:
+    if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: 100-hours-a-week/KTB4-11th-BE
+          ref: 337615893f3ee660186c3a8d455e6257106c1d5e
+          path: upstream-be
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Execute existing order tests and isolated two-transaction test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp docs/experiments/p1-rollback/backend-check/MigrationOrderConcurrencyTests.java upstream-be/src/test/java/com/stock_spoon/river_be/execution/service/
+          cd upstream-be
+          ./gradlew --no-daemon test --tests '*OrderExecutionServiceTests' --tests '*MigrationOrderConcurrencyTests'
+      - name: Print test summary
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in Path("upstream-be/build/test-results/test").glob("TEST-*.xml"):
+              suite = ET.parse(path).getroot()
+              print(suite.get("name"), {k: suite.get(k) for k in ("tests", "failures", "errors", "skipped")})
+              for line in (suite.findtext("system-out") or "").splitlines():
+                  if "CONCURRENT_ORDER:" in line:
+                      print(line)
+          PYTHON
