@@ -121,3 +121,20 @@ FRESH_PLAN: tripped latch -> Green 0
 - 스케줄 reconcile이 활성화되어 있어야 기존 컨트롤러의 주기적 복구를 기대할 수 있다. 직접 Terraform CLI를 호출하면 CI 보호를 우회한다.
 - 통합 실험은 실제 CLI로 생성한 출력값을 SSM 리소스 스냅샷 형태로 변환하고 AWS 조회는 모의한다. 실제 AWS provider의 Plan JSON과 ALB/SSM 통합은 미검증이다.
 - 운영 환경에 적용하지 않았고 작업 브랜치에서만 검증했다. 다음 단계에서 필요하면 분리된 테스트용 AWS state로 검증한다.
+
+
+## P1-2: 실제 AWS Provider 추가 검증 (2026-12-28 KST)
+
+서울 리전의 격리 테스트 스택에서 Terraform 1.16.2 / AWS Provider 6.0.0으로 별도 ALB 규칙과 SSM String 파라미터를 로컬 state에 import했다. 기존 Guard의 latch 경로만 격리 테스트 경로로 변경했다. 운영 root, 원격 state 및 운영 서비스에는 접근하지 않았다.
+
+| 단계 | 실제 AWS 결과 |
+|---|---|
+| 저장 Plan 생성 | latch armed/version 1, Green 50 예정 |
+| 외부 롤백 모의 (AWS API) | Green 0, latch tripped/version 2 |
+| Guard 적용 | 이전 Plan 차단, Green 0 유지 |
+| Guard 우회 대조 실험 | 이전 Plan 적용 후 Green 50 |
+| 최신 Plan + Guard | Green 0, latch version 2 유지 |
+
+격리 runner에서 `terraform init -backend=false`, import, plan, show -json, apply를 수행했다. 실행 결과 Success. 원시 JSONL 로그는 테스트 runner의 EBS에 보존했다. 실험 전용 ALB 규칙, SSM 파라미터 및 임시 IAM 인라인 정책은 정리했다.
+
+실제 provider의 Plan JSON과 실제 ALB/SSM 연동에서 stale plan 차단을 확인했다. 단, 외부 롤백은 별도 규칙에서 API로 모의했으며 Guard는 Apply 중 경합을 원자적으로 차단하지 못한다. 운영 배포 성공을 의미하지 않는다.
