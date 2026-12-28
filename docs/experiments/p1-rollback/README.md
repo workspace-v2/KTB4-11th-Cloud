@@ -76,3 +76,48 @@ Terraform Plan과 CloudWatch 수치를 모의한 결과이므로 실제 AWS의 �
 상세 시간 및 구간별 HTTP 상태 집계: [retest-results.json](retest-results.json). 집계는 시험용 runner에 저장된 두 실험 JSONL로 계산했다. 실제 인증 API 또는 SSE 요청, 다회 반복 검증은 수행하지 않았다. 수동 복구 실험과 자동 복구 실험의 주입 시각 및 스케줄 위상이 달라 감지 시간 55초를 일반적인 보장값으로 취급하지 않는다. 두 실험의 deregistration delay는 종료 후 300초로 복원했다.
 
 P1-1의 직접 타깃 확인 경로를 실제 AWS에서 검증했다. 저장 Plan 경합(P1-2)과 OOM(P2)은 별도 검증 대상으로 남긴다.
+
+## P1-2: 저장 Plan과 외부 롤백의 경합
+
+Terraform은 Plan에 계산한 작업을 저장하지만 Lambda의 SSM/ALB 변경은 Terraform state를 갱신하지 않는다. 따라서 Plan 생성과 Apply 사이에 Lambda가 롤백하면, 기존 Plan으로 이전 Green 가중치를 다시 적용할 수 있다.
+
+### 격리 재현
+
+Terraform 1.16.2와 로컬 provider 2.5.3을 사용한다. `local_file` 데이터 소스는 SSM, `terraform_data` 리소스가 쓰는 파일은 ALB 가중치를 모의한다. 임시 로컬 state만 사용하며 AWS API와 원격 backend는 사용하지 않는다.
+
+1. 초기 Green 가중치 20, latch armed/version 1.
+2. Green 가중치 50의 저장 Plan 생성.
+3. Terraform 외부에서 가중치 0 및 latch tripped/version 2로 변경.
+4. 이전 Plan 적용 시 Green 50으로 복귀, 새 Plan 적용 시 Green 0으로 복귀.
+
+실제 Terraform CLI로 4단계를 확인했다. [기존 동작 재현 CI](https://github.com/workspace-v2/KTB4-11th-Cloud/actions/runs/52264402033).
+
+### 개선
+
+- 기존 ECS Apply 진입점에서 저장 Plan의 SSM latch 값, 버전, ARN을 Apply 직전 실제 Parameter Store 조회 결과와 대조한다.
+- 변경 또는 조회 실패 시 저장 Plan을 적용하지 않고 작업을 실패시킨다. 값이 원래대로 돌아왔더라도 버전이 증가하면 차단한다.
+- Apply 성공 반환 직후 다시 조회해 실행 중 경합을 검출한다. 불일치 시 배포 성공으로 기록하지 않고 ALB 가중치 확인을 요구한다.
+- 기존 롤백을 비활성화한 환경이나 다른 Terraform root에는 AWS 조회를 추가하지 않는다. 기존 SSM 조회 권한을 재사용한다.
+
+### 검증
+
+```bash
+python3 -m unittest discover -s scripts/tests -p 'test_terraform_apply.py' -v
+python3 -m unittest discover -s scripts/tests -p 'test_terraform_rollback_guard.py' -v
+python3 docs/experiments/p1-rollback/reproduce_saved_plan.py
+```
+
+최종 [격리 CI 실행](https://github.com/workspace-v2/KTB4-11th-Cloud/actions/runs/52264969643): 기존 Apply 테스트 4개, 신규 Guard 테스트 18개 통과. 실제 CLI 통합 실험에서도 아래 로그를 확인했다.
+
+```text
+GUARDED_PLAN: stale plan rejected before apply; Green remains 0
+STALE_PLAN: rollback 0 -> saved apply 50 (actual Terraform CLI, simulated ALB/SSM)
+FRESH_PLAN: tripped latch -> Green 0
+```
+
+### 한계 및 운영 적용 전 조건
+
+- 버전 검증은 낙관적 검증이지 Lambda와 Terraform이 공유하는 락이 아니다. 검증 직후부터 Apply 종료까지의 경쟁 자체를 막지 못한다. Apply 후 검출은 실제 ALB 변경을 원자적으로 취소하지 않으므로 운영자가 가중치를 확인하고 안전 상태로 복귀한 뒤 재계획해야 한다.
+- 스케줄 reconcile이 활성화되어 있어야 기존 컨트롤러의 주기적 복구를 기대할 수 있다. 직접 Terraform CLI를 호출하면 CI 보호를 우회한다.
+- 통합 실험은 실제 CLI로 생성한 출력값을 SSM 리소스 스냅샷 형태로 변환하고 AWS 조회는 모의한다. 실제 AWS provider의 Plan JSON과 ALB/SSM 통합은 미검증이다.
+- 운영 환경에 적용하지 않았고 작업 브랜치에서만 검증했다. 다음 단계에서 필요하면 분리된 테스트용 AWS state로 검증한다.
