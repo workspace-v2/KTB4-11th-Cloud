@@ -41,8 +41,6 @@ def reconcile(event, config, elb, ssm, cloudwatch):
     if {a["AlarmName"] for a in alarms} != set(config["alarms"]):
         raise RuntimeError("Rollback alarms missing")
     active = [a["AlarmName"] for a in alarms if a["StateValue"] == "ALARM"]
-    if latch == "armed" and not active:
-        return {"status": "healthy"}
 
     rule = elb.describe_rules(RuleArns=[config["rule_arn"]])["Rules"][0]
     actions = rule["Actions"]
@@ -55,16 +53,29 @@ def reconcile(event, config, elb, ssm, cloudwatch):
     if weights == {config["v1"]: 100, config["v2"]: 0}:
         return {"status": "already_v1", "latch": latch}
 
+    # CloudWatch may emit no target-group datapoints after all targets disappear.
+    # Check the live Green target health only when it receives traffic and alarms
+    # have not already requested rollback. Never use an API error as health data.
+    trigger = "latched" if latch == "tripped" else "alarm"
+    if latch == "armed" and not active:
+        if weights[config["v2"]] <= 0:
+            return {"status": "healthy"}
+        green_targets = elb.describe_target_health(
+            TargetGroupArn=config["v2"])["TargetHealthDescriptions"]
+        if any(t["TargetHealth"]["State"] == "healthy" for t in green_targets):
+            return {"status": "healthy"}
+        trigger = "green_no_healthy_targets"
+
     targets = elb.describe_target_health(TargetGroupArn=config["v1"])["TargetHealthDescriptions"]
     if not any(t["TargetHealth"]["State"] == "healthy" for t in targets):
-        emit("rollback_blocked", reason="V1 has no healthy target", alarms=active)
+        emit("rollback_blocked", reason="V1 has no healthy target", alarms=active, trigger=trigger)
         raise RuntimeError("V1 has no healthy target")
 
     # Persist first: a failed ModifyRule can be retried and a fresh Terraform plan
     # also respects the latch. A plan saved before this write must be discarded.
     if latch != "tripped":
         ssm.put_parameter(Name=config["parameter"], Value="tripped", Type="String", Overwrite=True)
-    emit("rollback_started", alarms=active, previous_weights=weights, event_id=event.get("id"))
+    emit("rollback_started", alarms=active, trigger=trigger, previous_weights=weights, event_id=event.get("id"))
     elb.modify_rule(RuleArn=config["rule_arn"], Actions=[{
         "Type": "forward",
         "ForwardConfig": {
@@ -79,7 +90,7 @@ def reconcile(event, config, elb, ssm, cloudwatch):
     actual = {g["TargetGroupArn"]: g["Weight"] for g in result["Actions"][0]["ForwardConfig"]["TargetGroups"]}
     if actual != {config["v1"]: 100, config["v2"]: 0}:
         raise RuntimeError("Listener weights not yet confirmed; retry required")
-    emit("rollback_completed", alarms=active, weights=actual, event_id=event.get("id"))
+    emit("rollback_completed", alarms=active, trigger=trigger, weights=actual, event_id=event.get("id"))
     return {"status": "rolled_back", "alarms": active}
 
 

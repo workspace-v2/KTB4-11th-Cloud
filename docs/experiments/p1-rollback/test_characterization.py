@@ -1,6 +1,6 @@
 """Read-only characterization of upstream reconcile() using stateful fakes.
 
-These tests record observed behavior, not acceptance of every behavior.
+Tests 01–06 record observed behavior; test 07 is a regression test after the live experiment.
 No AWS API, credentials, Terraform executable or remote state is used.
 """
 import importlib.util
@@ -115,21 +115,20 @@ class Characterization(unittest.TestCase):
             with self.subTest(requests=req, errors=err):
                 self.assertEqual(percent(req, err) > 5, expected)
 
-    def test_07_empty_green_with_insufficient_alarm_data_is_not_detected(self):
+    def test_07_empty_green_with_insufficient_alarm_data_rolls_back(self):
         lab = Lab()
         lab.cw.describe_alarms.side_effect = None
         lab.cw.describe_alarms.return_value = {"MetricAlarms": [
             {"AlarmName": "errors", "StateValue": "INSUFFICIENT_DATA"},
             {"AlarmName": "unhealthy", "StateValue": "INSUFFICIENT_DATA"}]}
-        # Blue healthy, Green empty; controller currently never queries either
-        # target group's health in the absence of an active alarm.
+        # Blue healthy, Green empty; verify the direct check detects missing metrics.
         def health(TargetGroupArn):
             return {"TargetHealthDescriptions": [] if TargetGroupArn == "green" else [
                 {"TargetHealth": {"State": "healthy"}}]}
         lab.elb.describe_target_health.side_effect = health
-        self.assertEqual(lab.run()["status"], "healthy")
-        self.assertEqual((lab.latch, lab.green), ("armed", 20))
-        lab.elb.describe_target_health.assert_not_called()
+        self.assertEqual(lab.run()["status"], "rolled_back")
+        self.assertEqual((lab.latch, lab.green), ("tripped", 0))
+        self.assertEqual([c.kwargs["TargetGroupArn"] for c in lab.elb.describe_target_health.call_args_list], ["green", "blue"])
 
 
 if __name__ == "__main__":

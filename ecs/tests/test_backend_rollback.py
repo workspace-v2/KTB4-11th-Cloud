@@ -51,6 +51,48 @@ class RollbackTests(unittest.TestCase):
         self.assertEqual(self.run_controller()["status"], "healthy")
         self.elb.modify_rule.assert_not_called()
 
+    def test_empty_green_rolls_back_even_when_alarms_are_ok(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "OK"
+        self.elb.describe_target_health.side_effect = lambda TargetGroupArn: {
+            "TargetHealthDescriptions": [] if TargetGroupArn == "green" else [
+                {"TargetHealth": {"State": "healthy"}}]}
+        self.assertEqual(self.run_controller()["status"], "rolled_back")
+        self.assertEqual([c.kwargs["TargetGroupArn"] for c in self.elb.describe_target_health.call_args_list], ["green", "blue"])
+
+    def test_green_without_healthy_targets_rolls_back(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "INSUFFICIENT_DATA"
+        self.elb.describe_target_health.side_effect = lambda TargetGroupArn: {
+            "TargetHealthDescriptions": [
+                {"TargetHealth": {"State": "draining"}},
+                {"TargetHealth": {"State": "unhealthy"}}] if TargetGroupArn == "green" else [
+                {"TargetHealth": {"State": "healthy"}}]}
+        self.assertEqual(self.run_controller()["status"], "rolled_back")
+
+    def test_green_zero_weight_does_not_trigger_health_based_rollback(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "OK"
+        self.elb.describe_rules.side_effect = [self.rule(100, 0)]
+        self.assertEqual(self.run_controller()["status"], "already_v1")
+        self.elb.describe_target_health.assert_not_called()
+        self.ssm.put_parameter.assert_not_called()
+        self.elb.modify_rule.assert_not_called()
+
+    def test_empty_green_and_unhealthy_blue_blocks_rollback(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "OK"
+        self.elb.describe_target_health.side_effect = lambda TargetGroupArn: {
+            "TargetHealthDescriptions": []}
+        with self.assertRaisesRegex(RuntimeError, "V1 has no healthy"):
+            self.run_controller()
+        self.ssm.put_parameter.assert_not_called()
+        self.elb.modify_rule.assert_not_called()
+
+    def test_green_health_api_failure_does_not_mutate_rule(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "OK"
+        self.elb.describe_target_health.side_effect = RuntimeError("API unavailable")
+        with self.assertRaisesRegex(RuntimeError, "API unavailable"):
+            self.run_controller()
+        self.ssm.put_parameter.assert_not_called()
+        self.elb.modify_rule.assert_not_called()
+
     def test_tripped_reconciles_drift_even_when_alarms_recover(self):
         self.latch("tripped")
         self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "OK"
