@@ -71,6 +71,8 @@ services:
     image: ${ECR_REGISTRY:?ECR_REGISTRY is required}/${BACKEND_ECR_REPOSITORY:?BACKEND_ECR_REPOSITORY is required}:${BE_TAG:?BE_TAG is required}
     container_name: backend
     restart: unless-stopped
+    # Allow in-flight HTTP requests to finish before Docker sends SIGKILL.
+    stop_grace_period: 30s
     expose:
       - "8080"
     environment:

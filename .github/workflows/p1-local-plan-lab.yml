@@ -37,6 +37,17 @@ jobs:
         run: python3 docs/experiments/p1-rollback/reproduce_saved_plan.py
       - name: Verify loopback migration and 5xx rollback
         run: python3 docs/experiments/p1-rollback/verify_migration_http.py
+      - name: Check rollback HCL formatting and V1 backend stop budget
+        run: |
+          terraform fmt -check ecs/backend_rollback.tf
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          compose = Path("docker-compose.yaml").read_text()
+          backend = re.search(r"(?ms)^  backend:\n(.*?)(?=^  \w|^\S|\Z)", compose).group(1)
+          assert re.search(r"(?m)^    stop_grace_period: 30s$", backend)
+          print("V1 backend stop_grace_period: 30s")
+          PYTHON
       - name: Verify low-volume canary alarm policy
         run: python3 docs/experiments/p1-rollback/verify_canary_low_traffic.py
   backend-drain:
