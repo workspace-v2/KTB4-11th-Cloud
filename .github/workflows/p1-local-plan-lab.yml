@@ -1,0 +1,27 @@
+name: P1 Local Terraform Plan Lab
+on:
+  push:
+    branches: [feat/p1-rollback-safety]
+    paths:
+      - 'docs/experiments/p1-rollback/reproduce_saved_plan.py'
+      - '.github/workflows/p1-local-plan-lab.yml'
+      - '.github/scripts/terraform_rollback_guard.py'
+      - '.github/scripts/terraform_apply.py'
+      - 'scripts/tests/test_terraform_rollback_guard.py'
+permissions:
+  contents: read
+jobs:
+  local-plan:
+    if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - name: Reproduce saved-plan race without AWS
+        run: python3 docs/experiments/p1-rollback/reproduce_saved_plan.py
