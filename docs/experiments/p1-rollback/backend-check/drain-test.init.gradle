@@ -1,0 +1,9 @@
+allprojects {
+    afterEvaluate {
+        if (plugins.hasPlugin('java')) {
+            tasks.named('test') {
+                systemProperty 'drain.runtime.classpath', sourceSets.test.runtimeClasspath.asPath
+            }
+        }
+    }
+}

@@ -58,10 +58,17 @@ resource "aws_cloudwatch_metric_alarm" "backend_rollback_unhealthy" {
   alarm_actions       = var.observability_alarm_actions
 }
 
+# Opt-in until verified against actual CloudWatch datapoints in isolation.
+variable "backend_rollback_low_volume_full_failure_enabled" {
+  description = "Detect 3-4 requests/minute all failing for two evaluation periods."
+  type        = bool
+  default     = false
+}
+
 resource "aws_cloudwatch_metric_alarm" "backend_rollback_errors" {
   count               = local.backend_rollback_enabled ? 1 : 0
   alarm_name          = "${local.backend_rollback_name}-5xx"
-  alarm_description   = "Rollback: target 5xx >5%, >=5 requests and >=3 errors/minute for two consecutive minutes"
+  alarm_description   = var.backend_rollback_low_volume_full_failure_enabled ? "Rollback: baseline or 3-4 requests all 5xx/minute for two evaluation periods" : "Rollback: target 5xx >5%, >=5 requests and >=3 errors/minute for two consecutive minutes"
   comparison_operator = "GreaterThanThreshold"
   threshold           = 5
   evaluation_periods  = 2
@@ -70,7 +77,7 @@ resource "aws_cloudwatch_metric_alarm" "backend_rollback_errors" {
   alarm_actions       = var.observability_alarm_actions
   metric_query {
     id          = "rate"
-    expression  = "IF(requests>=5,IF(FILL(errors,0)>=3,100*FILL(errors,0)/requests,0),0)"
+    expression  = var.backend_rollback_low_volume_full_failure_enabled ? "IF(requests>=5,IF(FILL(errors,0)>=3,100*FILL(errors,0)/requests,0),IF(requests>=3,IF(FILL(errors,0)==requests,100,0),0))" : "IF(requests>=5,IF(FILL(errors,0)>=3,100*FILL(errors,0)/requests,0),0)"
     return_data = true
   }
   metric_query {

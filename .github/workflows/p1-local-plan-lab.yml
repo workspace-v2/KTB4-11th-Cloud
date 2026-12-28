@@ -5,6 +5,9 @@ on:
     paths:
       - 'docs/experiments/p1-rollback/reproduce_saved_plan.py'
       - 'docs/experiments/p1-rollback/verify_migration_http.py'
+      - 'docs/experiments/p1-rollback/verify_canary_low_traffic.py'
+      - 'ecs/backend_rollback.tf'
+      - 'docker-compose.yaml'
       - 'docs/experiments/p1-rollback/backend-check/**'
       - '.github/workflows/p1-local-plan-lab.yml'
       - '.github/scripts/terraform_rollback_guard.py'
@@ -34,6 +37,48 @@ jobs:
         run: python3 docs/experiments/p1-rollback/reproduce_saved_plan.py
       - name: Verify loopback migration and 5xx rollback
         run: python3 docs/experiments/p1-rollback/verify_migration_http.py
+      - name: Verify low-volume canary alarm policy
+        run: python3 docs/experiments/p1-rollback/verify_canary_low_traffic.py
+  backend-drain:
+    if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: 100-hours-a-week/KTB4-11th-BE
+          ref: d4dc50f1ad90f7da603bd7701a9e03e3dc0fc8cc
+          path: upstream-be
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compare real JVM stop budgets on pinned Boot runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$GITHUB_WORKSPACE/docs/experiments/p1-rollback/backend-check"
+          mkdir -p upstream-be/src/test/java/com/stock_spoon/river_be/drainlab
+          cp "$fixture/DrainShutdownTests.java" upstream-be/src/test/java/com/stock_spoon/river_be/drainlab/
+          cd upstream-be
+          ./gradlew --no-daemon -I "$fixture/drain-test.init.gradle" test --tests '*DrainShutdownTests'
+      - name: Print drain results
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in Path("upstream-be/build/test-results/test").glob("TEST-*DrainShutdownTests.xml"):
+              suite = ET.parse(path).getroot()
+              print(suite.get("name"), {k: suite.get(k) for k in ("tests", "failures", "errors", "skipped")})
+              for line in (suite.findtext("system-out") or "").splitlines():
+                  if "DRAIN_RESULT" in line or "DRAIN_RUNTIME" in line:
+                      print(line)
+          PYTHON
   backend-concurrency:
     if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
     runs-on: ubuntu-24.04
