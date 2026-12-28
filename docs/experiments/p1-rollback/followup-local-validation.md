@@ -38,3 +38,12 @@ Python 표준 라이브러리의 loopback HTTP 서버 및 모의 weighted proxy,
 ## 다음 단계
 
 실제 AWS는 사용자 요청에 따라 재가동하지 않았다. 실제 V1/V2 버전 조합, ALB draining과 SSE 서비스 라우팅, CloudWatch target 5xx 알람의 AWS 통합 실험은 별도 허용 시 수행한다. V1 최대 처리량 검증은 요청 범위에서 제외한다.
+
+## 최종 CI 결과 (2026-12-29 KST)
+
+[CI run 52334658406](https://github.com/workspace-v2/KTB4-11th-Cloud/actions/runs/52334658406), 구현 커밋 `dca2997a9d695f4f129c74adbc66626f33084432`. 두 job 모두 success.
+
+- local-plan: Lambda 21, Apply 4, Guard 21 (46개 모두 통과). 실제 Terraform 1.16.2 CLI에서 stale plan 사전 차단, guard 우회 시 모의 Green=50, fresh plan Green=0 복구, nonzero 부분 Apply 중 모의 Green=50/latch=tripped 사후 검출 및 배포 실패 확인. 사후 검출 후 ALB 즉시 확인 메시지 기록. HTTP fixture 2개 통과. Green 80:20 분배, 기존 Blue 장시간 HTTP 정상 완료, 별도 market SSE 2 이벤트 및 신규 Green API, synthetic 5xx 2개 표본(각 5/5)에서 실제 Lambda reconcile 및 Blue 10/10 정상 HTTP 응답 확인.
+- backend-concurrency: 고정 BE dev 커밋을 checkout하고 Java 21 및 일회용 H2(MySQL compatibility mode), 기존 OrderExecutionServiceTests 6개와 Cloud 포크의 MigrationOrderConcurrencyTests 1개 모두 통과(실패/오류/스킵 0). 두 독립 트랜잭션이 같은 지정가 주문을 시작했을 때 체결 성공 1건, 중복 체결 방지 1건, 체결 레코드 증가 1건, 잔액 1,000,000→862,000, 보유 수량 2. 모의 데이터이며 실제 V1/V2 및 MySQL/ProxySQL 조합은 미검증이다.
+
+이번 CI는 실제 AWS 호출이나 재가동 없이 실행했으며 BE 원본 및 main 브랜치 수정, 운영 배포를 하지 않았다. V1 최대 처리량 실험은 범위에서 제외했다.
