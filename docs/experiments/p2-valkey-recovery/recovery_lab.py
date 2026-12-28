@@ -56,8 +56,9 @@ def serve(args):
 
 class Proxy:
     """Terminate existing TCP sessions and refuse or silently hold new ones."""
-    def __init__(self, upstream):
+    def __init__(self, upstream, reply_delay=0):
         self.upstream = upstream
+        self.reply_delay = reply_delay
         self.mode = "open"
         self.writers = set()
         self.handlers = set()
@@ -82,12 +83,14 @@ class Proxy:
             self.writers.add(upstream)
             if self.mode != "open" or self.generation != generation:
                 return
-            async def pump(src, dst):
+            async def pump(src, dst, delay=0):
                 while data := await src.read(65536):
+                    if delay:
+                        await asyncio.sleep(delay)
                     dst.write(data)
                     await dst.drain()
             tasks = [asyncio.create_task(pump(reader, upstream)),
-                     asyncio.create_task(pump(upstream_reader, writer))]
+                     asyncio.create_task(pump(upstream_reader, writer, self.reply_delay))]
             try:
                 await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -324,6 +327,112 @@ async def run(args):
         log.close()
 
 
+
+async def pool_burst_lab(args):
+    """Real repository snapshot queries, not a full HTTP SSE benchmark."""
+    from uuid import uuid4
+    from redis.exceptions import MaxConnectionsError
+    from market_http.market_subscription import MarketSubscription
+    from market_http.repositories.orderbooks import current_orderbooks, orderbook_key
+    from market_http.settings import Settings
+    from market_http.valkey import connect_valkey
+
+    # Both cases use identical synthetic data and the same added reply delay.
+    # Each uses a fresh pool with the app's original default configuration.
+    code = f"pool-lab-{uuid4().hex}"
+    key = orderbook_key(code)
+    payload = {"code": code, "asks": [{"price": 100, "qty": 1}],
+               "bids": [{"price": 99, "qty": 1}],
+               "timestamp": datetime.now(UTC).isoformat()}
+    publisher = Redis(host="127.0.0.1", port=args.valkey_port, decode_responses=True)
+    proxy = Proxy(args.valkey_port, reply_delay=.05)
+    server = await asyncio.start_server(proxy.handle, "127.0.0.1", 0)
+    result = {"redis_py": redis.__version__, "requests_per_case": 900,
+              "reply_delay_s": .05, "cases": [], "status": "failed"}
+
+    async def case(limit):
+        settings = Settings(questdb_conf="unused", postgres_dsn="unused",
+                            valkey_host="127.0.0.1",
+                            valkey_port=server.sockets[0].getsockname()[1],
+                            valkey_auth_mode="none", valkey_tls=False,
+                            valkey_max_connections=None)
+        client = connect_valkey(settings)
+        pool = client.connection_pool
+        subscription = MarketSubscription(client)
+        sem = asyncio.Semaphore(limit) if limit else None
+        peak = 0
+
+        async def sample():
+            nonlocal peak
+            while True:
+                peak = max(peak, len(pool._in_use_connections))
+                await asyncio.sleep(.005)
+
+        async def snapshot():
+            try:
+                rows = await current_orderbooks(client, [code])
+                assert len(rows) == 1 and rows[0].code == code
+                assert rows[0].asks[0].price == 100 and rows[0].bids[0].price == 99
+                return "ok"
+            except MaxConnectionsError:
+                return "MaxConnectionsError"
+
+        async def request():
+            if sem is None:
+                return await snapshot()
+            async with sem:
+                return await snapshot()
+
+        try:
+            assert pool.max_connections == 100, pool.max_connections
+            async with subscription.run():
+                assert len(pool._in_use_connections) == 1
+                sampler = asyncio.create_task(sample())
+                start = time.monotonic()
+                try:
+                    outcomes = Counter(await asyncio.wait_for(
+                        asyncio.gather(*(request() for _ in range(900))), timeout=90))
+                finally:
+                    sampler.cancel()
+                    await asyncio.gather(sampler, return_exceptions=True)
+                row = {"concurrency_limit": limit, "max_connections": pool.max_connections,
+                       "ok": outcomes["ok"], "max_connections_errors": outcomes["MaxConnectionsError"],
+                       "sampled_peak_in_use": peak, "in_use_after": len(pool._in_use_connections),
+                       "available_after": len(pool._available_connections),
+                       "elapsed_s": round(time.monotonic() - start, 3)}
+                result["cases"].append(row)
+                print("POOL_BURST", json.dumps(row), flush=True)
+                assert sum(outcomes.values()) == 900
+                assert row["in_use_after"] == 1, row
+        finally:
+            await client.aclose()
+
+    try:
+        await publisher.set(key, json.dumps(payload), ex=300)
+        await case(None)
+        assert result["cases"][0]["max_connections_errors"] > 0, result
+        await case(32)
+        assert result["cases"][1]["ok"] == 900, result
+        assert result["cases"][1]["sampled_peak_in_use"] <= 33, result
+        result["status"] = "passed"
+    finally:
+        out = Path(args.results).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "pool-burst.json").write_text(json.dumps(result, indent=2))
+        print("POOL_BURST_SUMMARY", json.dumps(result), flush=True)
+        await publisher.delete(key)
+        await publisher.aclose()
+        server.close()
+        await server.wait_closed()
+        await proxy.close()
+
+
+async def run_suite(args):
+    if args.smoke:
+        await pool_burst_lab(args)
+    await run(args)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", action="store_true")
@@ -339,4 +448,4 @@ if __name__ == "__main__":
     if args.server:
         serve(args)
     else:
-        asyncio.run(run(args))
+        asyncio.run(run_suite(args))
