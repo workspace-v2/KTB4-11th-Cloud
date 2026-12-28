@@ -15,6 +15,7 @@ import time
 import httpx
 import redis
 from redis.asyncio import Redis
+from prometheus_client.parser import text_string_to_metric_families
 
 CODE = "005930"
 CHANNELS = ("market:prices", "market:orderbooks")
@@ -203,6 +204,16 @@ async def run(args):
         finally:
             active.discard(index)
 
+    async def pool():
+        response = await probe.get(f"http://127.0.0.1:{metrics_port}/metrics")
+        response.raise_for_status()
+        states = {sample.labels["state"]: int(sample.value)
+                  for family in text_string_to_metric_families(response.text)
+                  for sample in family.samples
+                  if sample.name == "market_http_valkey_pool_connections"}
+        assert set(states) == {"in_use", "available", "acquiring"}, states
+        return states
+
     async def healthy():
         if process.returncode is not None:
             raise RuntimeError(f"market-http exited: {process.returncode}")
@@ -239,7 +250,9 @@ async def run(args):
         await until(lambda: all_received(0), 120, "all initial SSE snapshots")
         await marker(1)
         result["baseline"] = memory(process.pid)
-        print(f"BASELINE clients={len(active)} memory={result['baseline']}", flush=True)
+        result["pool_baseline"] = await pool()
+        assert result["pool_baseline"]["in_use"] == 1 and result["pool_baseline"]["acquiring"] == 0
+        print(f"BASELINE clients={len(active)} memory={result['baseline']} pool={result['pool_baseline']}", flush=True)
         seq = 2
         for duration, mode in args.outages:
             begin = time.monotonic()
@@ -263,15 +276,21 @@ async def run(args):
             phase = {"outage_s": duration, "mode": mode, "clients_retained": len(active),
                      "resubscribe_s": round(subscribed_at - restored, 3),
                      "all_clients_first_live_s": round(delivered_at - restored, 3),
-                     "memory_after": memory(process.pid), "lost_marker": lost_marker,
+                     "memory_after": memory(process.pid), "pool": await pool(),
+                     "lost_marker": lost_marker,
                      "subscription_counts": await counts(),
                      "first_live_received": sum(c[seq + 1] == 1 for c in received),
                      "second_live_received": sum(c[seq + 2] == 1 for c in received)}
+            assert phase["pool"]["in_use"] == 1 and phase["pool"]["acquiring"] == 0, phase
             phases.append(phase)
             print("RECOVERY", json.dumps(phase), flush=True)
             seq += 3
         await asyncio.sleep(2)
         result["final"] = memory(process.pid)
+        result["pool_final"] = await pool()
+        assert result["pool_final"]["in_use"] == 1 and result["pool_final"]["acquiring"] == 0
+        result["pool_available_delta"] = (result["pool_final"]["available"]
+                                          - result["pool_baseline"]["available"])
         result["unexpected_disconnects"] = len(disconnected)
         result["duplicate_events"] = sum(max(0, count - 1) for c in received for count in c.values())
         assert result["duplicate_events"] == 0
