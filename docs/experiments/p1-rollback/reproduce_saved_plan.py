@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce stale saved-plan behavior with the real CLI; no AWS/provider/state access."""
+"""Reproduce stale saved-plan behavior with the real CLI; no AWS provider or remote state access."""
 import json
 import os
 from pathlib import Path
@@ -9,12 +9,21 @@ import tempfile
 HCL = """
 terraform {
   required_version = ">= 1.10.0"
+  required_providers {
+    local = {
+      source = "hashicorp/local"
+      version = "2.5.3"
+    }
+  }
 }
 variable "desired_green" {
   type = number
 }
+data "local_file" "latch" {
+  filename = "${path.module}/latch.json"
+}
 locals {
-  latch = jsondecode(file("${path.module}/latch.json"))
+  latch = jsondecode(data.local_file.latch.content)
   effective_green = local.latch.value == "tripped" ? 0 : var.desired_green
 }
 resource "terraform_data" "route" {
@@ -39,7 +48,10 @@ def main():
         def tf(*args, capture=False):
             result = subprocess.run(
                 ["terraform", *args], cwd=root, env=env, text=True,
-                capture_output=capture, check=True)
+                capture_output=capture, check=False)
+            if result.returncode:
+                print(result.stdout or "", result.stderr or "", flush=True)
+                result.check_returncode()
             return result.stdout
 
         def route():
