@@ -108,3 +108,26 @@ market-http의 실제 Prometheus endpoint에서 풀 객체 수를 조회했다.
 초기 DB 스냅샷은 모의했고 장애 중 세 개 이벤트가 매 실행에서 유실되었다.
 실제 AWS FIS, TLS/IAM, 고빈도 시세 이벤트, 장기 누수 및 ECS 한도는 미검증이다.
 별도 애플리케이션 변경 없이 기존 복구 경로의 회귀 검증을 추가했다.
+
+
+## 3차 실험: 실제 AWS FIS (2026-12-28 KST)
+
+서울 리전의 격리 테스트 ECS 태스크 한 개에서 기존 애플리케이션 이미지와 Valkey Serverless TLS/IAM 인증을 유지했다. 테스트용 FIS/SSM 사이드카를 추가했고 애플리케이션 컨테이너 hard limit 2048MiB, 태스크 전체 4096MiB 조건이었다. AWS FIS `aws:ecs:task-network-blackhole-port`로 TCP 6379 egress를 60초 차단했다. 실험 completed (23:52:34~23:53:34 KST).
+
+가격 SSE 초기 QuestDB 스냅샷이 QWP/WebSocket HTTP 404로 실패하여, 동일한 MarketSubscription을 사용하는 호가 SSE(`/orderbooks/stream`)로 전환했다. 태스크에 직접 연결했고 합성 종목 코드와 약 2초 간격 marker를 사용했다. 초기 900개 동시 연결은 MaxConnectionsError를 발생시켰으므로 10개/250ms씩 점진 연결한 뒤 900개 모두 수신하는 상태에서 장애를 주입했다.
+
+| 지표 | 관측 결과 |
+|---|---:|
+| 장애 전 / 중 최소 / 종료 SSE 연결 | 900 / 900 / 900 |
+| 장애 중 수신 0개 표본 | 28 / 30 |
+| 장애 종료 후 첫 900개 전체 수신 표본 | 25.46805초 |
+| 비정상 종료 / 중복 | 0 / 0 |
+| 총 marker 표본 | 116 |
+| 장애 직전 cgroup current (20개 표본) | 308.94–309.19MiB |
+| 장애 중 / 종료 후 cgroup current 최대 | 309.36 / 309.97MiB |
+| 장애 중 anon 최대 | 301.63MiB |
+| 관측 풀 상태 (in_use / available / acquiring) | 1 / 99 / 0 |
+
+CloudWatch에서 `market_subscription_reconnect_started` (connection_lost, ConnectionError)를 확인했다. 태스크 RUNNING 및 OOM 미발생. 25.46805초는 약 2초 간격으로 관측한 전체 수신 표본 시각이며 정확한 최초 메시지 수신 시각은 아니다. available 99는 초기 접속에서 형성됐으며 장애 중 증가를 관측하지 않았다. 이전 CI의 프로세스 RSS와 이번 cgroup 수치는 다른 지표다.
+
+장애 중 Pub/Sub 이벤트 유실은 예상된 동작이며 신규 이벤트 수신 복구만 검증했다. 가격 SSE, ALB 경유 통합 검증(ALB /market/health 404, direct /health 200), 동시 접속 폭주 내성, 장기 누수 부재는 확인되지 않았다. 운영 서비스와 원격 state에 변경을 가하지 않았다. 임시 FIS 역할, 정책, 템플릿, SSM 등록 및 실험용 태스크 정의를 정리하고 기존 태스크 정의와 deregistration delay를 복원했다. ECS 서비스 2개 desired/running/pending 0, 테스트 EC2 5대 stopped 확인. 원시 표본은 테스트용 EBS에 보존했다.
