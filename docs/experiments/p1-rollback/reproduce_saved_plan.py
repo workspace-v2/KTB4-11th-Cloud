@@ -31,6 +31,9 @@ locals {
   latch = jsondecode(data.local_file.latch.content)
   effective_green = local.latch.value == "tripped" ? 0 : var.desired_green
 }
+output "latch_snapshot" {
+  value = local.latch
+}
 resource "terraform_data" "route" {
   input = local.effective_green
   triggers_replace = local.effective_green
@@ -76,9 +79,8 @@ def main():
         assert route() == 0
         # Bridge the actual CLI's saved local data-source fields to a synthetic
         # SSM resource snapshot. No AWS provider or credentials are involved.
-        resource = next(r for r in saved["planned_values"]["root_module"]["resources"]
-                        if r["address"] == "data.local_file.latch")
-        planned_latch = json.loads(resource["values"]["content"])
+        planned_latch = saved["planned_values"]["outputs"]["latch_snapshot"]["value"]
+        assert planned_latch == {"value": "armed", "version": 1}
         arn = "arn:aws:ssm:ap-northeast-2:123456789012:parameter" + rollback_guard.LATCH_NAME
         before = {**planned_latch, "name": rollback_guard.LATCH_NAME,
                   "type": "String", "arn": arn}
