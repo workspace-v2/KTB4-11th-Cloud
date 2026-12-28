@@ -131,3 +131,21 @@ market-http의 실제 Prometheus endpoint에서 풀 객체 수를 조회했다.
 CloudWatch에서 `market_subscription_reconnect_started` (connection_lost, ConnectionError)를 확인했다. 태스크 RUNNING 및 OOM 미발생. 25.46805초는 약 2초 간격으로 관측한 전체 수신 표본 시각이며 정확한 최초 메시지 수신 시각은 아니다. available 99는 초기 접속에서 형성됐으며 장애 중 증가를 관측하지 않았다. 이전 CI의 프로세스 RSS와 이번 cgroup 수치는 다른 지표다.
 
 장애 중 Pub/Sub 이벤트 유실은 예상된 동작이며 신규 이벤트 수신 복구만 검증했다. 가격 SSE, ALB 경유 통합 검증(ALB /market/health 404, direct /health 200), 동시 접속 폭주 내성, 장기 누수 부재는 확인되지 않았다. 운영 서비스와 원격 state에 변경을 가하지 않았다. 임시 FIS 역할, 정책, 템플릿, SSM 등록 및 실험용 태스크 정의를 정리하고 기존 태스크 정의와 deregistration delay를 복원했다. ECS 서비스 2개 desired/running/pending 0, 테스트 EC2 5대 stopped 확인. 원시 표본은 테스트용 EBS에 보존했다.
+
+
+## 4차 실험: 호가 초기 스냅샷 동시 조회 풀 고갈 (2026-12-29 KST)
+
+실제 FIS 실험의 초기 900개 동시 접속에서 관측한 MaxConnectionsError의 발생 경로를 능동적으로 검증했다. 원본 AI의 `connect_valkey`, `MarketSubscription.run`, `current_orderbooks`를 변경하지 않고 호출했다. 호가 스냅샷은 pipeline GET으로 실제 일회용 Valkey의 합성 데이터를 읽는다. Pub/Sub 구독은 같은 풀에서 연결 하나를 점유한다. redis-py 8.1.0의 [async ConnectionPool 소스](https://github.com/redis/redis-py/blob/v8.1.0/redis/asyncio/connection.py)는 `max_connections = max_connections or 100`, 한도 도달 시 `MaxConnectionsError`를 발생시키는 경로를 포함한다. 앱의 기본 설정은 None이고 새 테스트 풀에서 실제 한도 100을 확인했다.
+
+[CI run 52323753979](https://github.com/workspace-v2/KTB4-11th-Cloud/actions/runs/52323753979) 성공. 실험 코드 커밋 `b8965a1212a8354a6beefdcd2533572839c2ca0d`. 같은 Valkey 8.1.4, TCP reply chunk 50ms 인위 지연, 동일 합성 데이터, fresh pool, 900개 동시 코루틴 요청을 사용했다. 대조군에만 스냅샷 호출 앞 테스트용 Semaphore(32)를 적용했다.
+
+| 지표 | 제한 없음 | Semaphore 32 |
+|---|---:|---:|
+| 성공 / MaxConnectionsError | 99 / 801 | 900 / 0 |
+| 샘플 최대 in_use | 100 | 33 |
+| 종료 in_use / available | 1 / 99 | 1 / 32 |
+| 전체 요청 종료까지 | 0.252초 | 1.696초 |
+
+실패가 즉시 반환되는 기준군의 종료 시간은 성공 처리량 또는 응답 지연 개선 비교에 사용할 수 없다. 기존 실패를 모두 성공으로 바꾸는 제한의 효과는 확인했으나 이는 저장소 함수 단위 비교다. AWS 실측 실패율이나 900개 동시 HTTP SSE 성공률이 아니다. 운영 적용 전 HTTP 스트림 초기 조회, 취소·타임아웃, 대기열 상한, 다른 풀 사용자 및 다중 프로세스를 검증해야 한다. 단순히 32를 운영 기본값으로 정하지 않는다. AI 레포는 읽기 전용으로 유지했다.
+
+같은 CI에서 기존 70개 테스트, 12개 예비 SSE, 900개 가격 HTTP SSE(초기 DB 스냅샷 모의) 3회 반복 연결 장애도 통과했다. 900개 유지, 비정상 종료/중복 0, 최대 프로세스 RSS 227.56MiB, 복구 표본 0.409/0.414/1.414초. 각각의 복구 이후 풀 in_use/available/acquiring은 1/0/0이었다. 이 CI는 실제 FIS 실험과 다른 장애·메모리 지표이며 장애 중 메시지 유실은 여전히 존재한다. CI artifact 내 `smoke/pool-burst.json` 및 SSE 결과에 상세 측정값을 보존했다(14일). 이번 추가 검증에서 AWS를 재가동하지 않았다.
