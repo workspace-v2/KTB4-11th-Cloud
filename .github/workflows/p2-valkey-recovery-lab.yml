@@ -1,0 +1,64 @@
+name: P2 Valkey Recovery Lab
+on:
+  push:
+    branches: [feat/p2-valkey-recovery-lab]
+    paths:
+      - '.github/workflows/p2-valkey-recovery-lab.yml'
+      - 'docs/experiments/p2-valkey-recovery/recovery_lab.py'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      valkey:
+        image: valkey/valkey:8.1.4
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      KTB_TEST_VALKEY_URL: redis://127.0.0.1:6379/0
+      UV_PYTHON: '3.14'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: 100-hours-a-week/KTB4-11th-AI
+          ref: 120fc1cab000903ec1bb41edf7d963767e7fa76a
+          path: upstream-ai
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: false
+      - name: Install locked market-http dependencies
+        working-directory: upstream-ai
+        run: uv sync --locked --package market-http --group dev
+      - name: Existing recovery and SSE tests
+        working-directory: upstream-ai
+        run: |
+          uv run --no-sync python -c 'import sys, redis; print(sys.version, redis.__version__)'
+          uv run --no-sync pytest -o addopts=--import-mode=importlib services/market-http/tests/test_valkey.py services/market-http/tests/test_market_subscription.py services/market-http/tests/test_market_streams.py
+      - name: Smoke test
+        working-directory: upstream-ai
+        run: uv run --no-sync python ../docs/experiments/p2-valkey-recovery/recovery_lab.py --clients 12 --smoke --results ../p2-results/smoke
+      - name: Repeat network outage with 900 HTTP SSE clients
+        working-directory: upstream-ai
+        run: uv run --no-sync python ../docs/experiments/p2-valkey-recovery/recovery_lab.py --clients 900 --results ../p2-results/full
+      - name: Print server diagnostics on failure
+        if: failure()
+        run: find p2-results -name server.log -exec sh -c 'echo "$1"; tail -40 "$1"' _ {} \;
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: p2-valkey-recovery-results
+          path: p2-results/
+          if-no-files-found: ignore
+          retention-days: 14
