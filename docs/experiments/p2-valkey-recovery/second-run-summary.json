@@ -1,0 +1,198 @@
+{
+  "run_id": 52266401323,
+  "job_id": 161632412262,
+  "ai_commit": "120fc1cab000903ec1bb41edf7d963767e7fa76a",
+  "cloud_commit": "43cf6929670d40615e9e26820b5f26d39cbe93e3",
+  "existing_tests_passed": 70,
+  "smoke": {
+    "redis_py": "8.1.0",
+    "clients": 12,
+    "faults": [
+      [
+        2,
+        "reject"
+      ]
+    ],
+    "phases": [
+      {
+        "outage_s": 2,
+        "mode": "reject",
+        "clients_retained": 12,
+        "resubscribe_s": 0.604,
+        "all_clients_first_live_s": 0.705,
+        "memory_after": {
+          "VmRSS": 161.12890625,
+          "RssAnon": 112.93359375
+        },
+        "pool": {
+          "in_use": 1,
+          "available": 0,
+          "acquiring": 0
+        },
+        "lost_marker": 2,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 12,
+        "second_live_received": 12
+      }
+    ],
+    "status": "passed",
+    "fault_model": "TCP disconnect; reject or blackhole new connections",
+    "valkey_version": "8.1.4",
+    "baseline": {
+      "VmRSS": 160.796875,
+      "RssAnon": 112.6015625
+    },
+    "pool_baseline": {
+      "in_use": 1,
+      "available": 0,
+      "acquiring": 0
+    },
+    "final": {
+      "VmRSS": 161.14453125,
+      "RssAnon": 112.94921875
+    },
+    "pool_final": {
+      "in_use": 1,
+      "available": 0,
+      "acquiring": 0
+    },
+    "pool_available_delta": 0,
+    "unexpected_disconnects": 0,
+    "duplicate_events": 0,
+    "proxy_accepts": {
+      "open": 2,
+      "reject": 9
+    },
+    "peak": {
+      "VmRSS": 161.14453125,
+      "RssAnon": 112.94921875
+    },
+    "unexpected_disconnect_details": {}
+  },
+  "full": {
+    "redis_py": "8.1.0",
+    "clients": 900,
+    "faults": [
+      [
+        10,
+        "reject"
+      ],
+      [
+        60,
+        "blackhole"
+      ],
+      [
+        10,
+        "reject"
+      ]
+    ],
+    "phases": [
+      {
+        "outage_s": 10,
+        "mode": "reject",
+        "clients_retained": 900,
+        "resubscribe_s": 1.508,
+        "all_clients_first_live_s": 1.608,
+        "memory_after": {
+          "VmRSS": 225.90625,
+          "RssAnon": 177.57421875
+        },
+        "pool": {
+          "in_use": 1,
+          "available": 0,
+          "acquiring": 0
+        },
+        "lost_marker": 2,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      },
+      {
+        "outage_s": 60,
+        "mode": "blackhole",
+        "clients_retained": 900,
+        "resubscribe_s": 0.102,
+        "all_clients_first_live_s": 0.203,
+        "memory_after": {
+          "VmRSS": 226.78125,
+          "RssAnon": 178.44921875
+        },
+        "pool": {
+          "in_use": 1,
+          "available": 0,
+          "acquiring": 0
+        },
+        "lost_marker": 5,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      },
+      {
+        "outage_s": 10,
+        "mode": "reject",
+        "clients_retained": 900,
+        "resubscribe_s": 0.202,
+        "all_clients_first_live_s": 0.303,
+        "memory_after": {
+          "VmRSS": 227.03125,
+          "RssAnon": 178.69921875
+        },
+        "pool": {
+          "in_use": 1,
+          "available": 0,
+          "acquiring": 0
+        },
+        "lost_marker": 8,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      }
+    ],
+    "status": "passed",
+    "fault_model": "TCP disconnect; reject or blackhole new connections",
+    "valkey_version": "8.1.4",
+    "baseline": {
+      "VmRSS": 225.21875,
+      "RssAnon": 176.88671875
+    },
+    "pool_baseline": {
+      "in_use": 1,
+      "available": 0,
+      "acquiring": 0
+    },
+    "final": {
+      "VmRSS": 227.2578125,
+      "RssAnon": 178.92578125
+    },
+    "pool_final": {
+      "in_use": 1,
+      "available": 0,
+      "acquiring": 0
+    },
+    "pool_available_delta": 0,
+    "unexpected_disconnects": 0,
+    "duplicate_events": 0,
+    "proxy_accepts": {
+      "open": 4,
+      "reject": 49,
+      "blackhole": 12
+    },
+    "peak": {
+      "VmRSS": 227.2578125,
+      "RssAnon": 178.92578125
+    },
+    "unexpected_disconnect_details": {}
+  }
+}

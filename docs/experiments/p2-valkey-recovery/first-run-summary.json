@@ -1,0 +1,156 @@
+{
+  "run_id": 52265895578,
+  "job_id": 161630709051,
+  "ai_commit": "120fc1cab000903ec1bb41edf7d963767e7fa76a",
+  "cloud_commit": "d6c3e30cf618884e185fa1b94a3dc3223aa403c9",
+  "existing_tests_passed": 70,
+  "smoke": {
+    "redis_py": "8.1.0",
+    "clients": 12,
+    "faults": [
+      [
+        2,
+        "reject"
+      ]
+    ],
+    "phases": [
+      {
+        "outage_s": 2,
+        "mode": "reject",
+        "clients_retained": 12,
+        "resubscribe_s": 0.303,
+        "all_clients_first_live_s": 0.404,
+        "memory_after": {
+          "VmRSS": 160.4609375,
+          "RssAnon": 112.5546875
+        },
+        "lost_marker": 2,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 12,
+        "second_live_received": 12
+      }
+    ],
+    "status": "passed",
+    "fault_model": "TCP disconnect; reject or blackhole new connections",
+    "valkey_version": "8.1.4",
+    "baseline": {
+      "VmRSS": 160.40625,
+      "RssAnon": 112.5
+    },
+    "final": {
+      "VmRSS": 160.46484375,
+      "RssAnon": 112.55859375
+    },
+    "unexpected_disconnects": 0,
+    "duplicate_events": 0,
+    "proxy_accepts": {
+      "open": 2,
+      "reject": 8
+    },
+    "peak": {
+      "VmRSS": 160.46484375,
+      "RssAnon": 112.55859375
+    },
+    "unexpected_disconnect_details": {}
+  },
+  "full": {
+    "redis_py": "8.1.0",
+    "clients": 900,
+    "faults": [
+      [
+        10,
+        "reject"
+      ],
+      [
+        60,
+        "blackhole"
+      ],
+      [
+        10,
+        "reject"
+      ]
+    ],
+    "phases": [
+      {
+        "outage_s": 10,
+        "mode": "reject",
+        "clients_retained": 900,
+        "resubscribe_s": 1.007,
+        "all_clients_first_live_s": 1.208,
+        "memory_after": {
+          "VmRSS": 225.8125,
+          "RssAnon": 177.265625
+        },
+        "lost_marker": 2,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      },
+      {
+        "outage_s": 60,
+        "mode": "blackhole",
+        "clients_retained": 900,
+        "resubscribe_s": 0.203,
+        "all_clients_first_live_s": 0.505,
+        "memory_after": {
+          "VmRSS": 226.38671875,
+          "RssAnon": 177.83984375
+        },
+        "lost_marker": 5,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      },
+      {
+        "outage_s": 10,
+        "mode": "reject",
+        "clients_retained": 900,
+        "resubscribe_s": 0.504,
+        "all_clients_first_live_s": 0.706,
+        "memory_after": {
+          "VmRSS": 226.39453125,
+          "RssAnon": 177.84765625
+        },
+        "lost_marker": 8,
+        "subscription_counts": {
+          "market:prices": 1,
+          "market:orderbooks": 1
+        },
+        "first_live_received": 900,
+        "second_live_received": 900
+      }
+    ],
+    "status": "passed",
+    "fault_model": "TCP disconnect; reject or blackhole new connections",
+    "valkey_version": "8.1.4",
+    "baseline": {
+      "VmRSS": 225.46875,
+      "RssAnon": 176.921875
+    },
+    "final": {
+      "VmRSS": 226.39453125,
+      "RssAnon": 177.84765625
+    },
+    "unexpected_disconnects": 0,
+    "duplicate_events": 0,
+    "proxy_accepts": {
+      "open": 4,
+      "reject": 44,
+      "blackhole": 11
+    },
+    "peak": {
+      "VmRSS": 226.39453125,
+      "RssAnon": 177.84765625
+    },
+    "unexpected_disconnect_details": {}
+  }
+}
