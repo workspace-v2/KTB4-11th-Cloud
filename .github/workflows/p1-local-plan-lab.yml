@@ -23,5 +23,9 @@ jobs:
         with:
           terraform_version: 1.16.2
           terraform_wrapper: false
+      - name: Test apply wrapper and rollback guard
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_terraform_apply.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_terraform_rollback_guard.py' -v
       - name: Reproduce saved-plan race without AWS
         run: python3 docs/experiments/p1-rollback/reproduce_saved_plan.py

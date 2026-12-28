@@ -4,7 +4,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+from unittest.mock import patch
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / ".github" / "scripts"))
+import terraform_rollback_guard as rollback_guard
 
 HCL = """
 terraform {
@@ -69,6 +74,31 @@ def main():
         (root / "latch.json").write_text(json.dumps({"value": "tripped", "version": 2}))
         (root / "routing.txt").write_text("0")
         assert route() == 0
+        # Bridge the actual CLI's saved local data-source fields to a synthetic
+        # SSM resource snapshot. No AWS provider or credentials are involved.
+        resource = next(r for r in saved["planned_values"]["root_module"]["resources"]
+                        if r["address"] == "data.local_file.latch")
+        planned_latch = json.loads(resource["values"]["content"])
+        arn = "arn:aws:ssm:ap-northeast-2:123456789012:parameter" + rollback_guard.LATCH_NAME
+        before = {**planned_latch, "name": rollback_guard.LATCH_NAME,
+                  "type": "String", "arn": arn}
+        synthetic_plan = {"resource_changes": [{
+            "address": rollback_guard.LATCH_ADDRESS,
+            "type": "aws_ssm_parameter", "mode": "managed",
+            "change": {"actions": ["no-op"], "before": before, "after": before},
+        }]}
+        guard = rollback_guard.guard_for_plan("ecs", synthetic_plan)
+        live = json.loads((root / "latch.json").read_text())
+        with patch.object(rollback_guard, "read_live_latch",
+                          return_value=rollback_guard.Snapshot(live["value"], live["version"], arn)):
+            try:
+                guard.check_before()
+            except rollback_guard.RollbackGuardError:
+                assert route() == 0
+                print("GUARDED_PLAN: stale plan rejected before apply; Green remains 0")
+            else:
+                raise AssertionError("Stale plan guard unexpectedly allowed apply")
+        # Deliberately bypass the guard only in this local baseline experiment.
         tf("apply", "-input=false", "-no-color", "stale.tfplan", capture=True)
         assert route() == 50, "Expected stale plan to reintroduce Green routing"
         print("STALE_PLAN: rollback 0 -> saved apply 50 (actual Terraform CLI, simulated ALB/SSM)")

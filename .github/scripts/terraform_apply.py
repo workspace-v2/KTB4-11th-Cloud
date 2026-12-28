@@ -13,6 +13,7 @@ from pathlib import Path
 
 from terraform_plan import create_plan, prepare
 from terraform_plan_summary import render_summary
+from terraform_rollback_guard import RollbackGuardError, guard_for_plan
 from terraform_roots import ROOT_DEPENDENCIES, dependency_order, root_dir
 
 
@@ -58,15 +59,26 @@ def main() -> None:
                     summary_file.write(summary)
                     summary_file.write("\n")
 
+                # Compare the refreshed Plan's latch version with SSM immediately
+                # before applying. The post-check detects a change during Apply.
+                guard = guard_for_plan(root, plan)
+                if guard is not None:
+                    guard.check_before()
+
                 # Terraform의 진행 상황과 오류를 즉시 job 로그에 전달한다.
                 subprocess.run(
                     ["terraform", f"-chdir={root_dir(root)}", "apply", "-input=false", "-no-color", str(plan_path)],
                     text=True,
                     check=True,
                 )
-        except subprocess.CalledProcessError:
+                if guard is not None:
+                    guard.check_after()
+        except (subprocess.CalledProcessError, RollbackGuardError) as error:
             print(f"Apply failed for {root}", file=sys.stderr, flush=True)
             failure = f"Apply failed for `{root}`. See this job's logs for the error.\n\n"
+            if isinstance(error, RollbackGuardError):
+                print(str(error), file=sys.stderr, flush=True)
+                failure += f"{error}\n\n"
             with summary_path.open("a", encoding="utf-8") as summary_file:
                 summary_file.write(failure)
             with step_summary.open("a", encoding="utf-8") as summary_file:
