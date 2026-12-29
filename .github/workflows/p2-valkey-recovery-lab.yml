@@ -1,7 +1,7 @@
 name: P2 Valkey Recovery Lab
 on:
   push:
-    branches: [feat/p2-valkey-recovery-lab]
+    branches: [test/2-recovery]
     paths:
       - '.github/workflows/p2-valkey-recovery-lab.yml'
       - 'docs/experiments/p2-valkey-recovery/recovery_lab.py'
