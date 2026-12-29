@@ -36,12 +36,6 @@ def reconcile(event, config, elb, ssm, cloudwatch):
         emit("rollback_disarmed", event_id=event.get("id"))
         return {"status": "disarmed"}
 
-    # Recheck alarms: delayed ALARM events must not roll back a recovered service.
-    alarms = cloudwatch.describe_alarms(AlarmNames=config["alarms"])["MetricAlarms"]
-    if {a["AlarmName"] for a in alarms} != set(config["alarms"]):
-        raise RuntimeError("Rollback alarms missing")
-    active = [a["AlarmName"] for a in alarms if a["StateValue"] == "ALARM"]
-
     rule = elb.describe_rules(RuleArns=[config["rule_arn"]])["Rules"][0]
     actions = rule["Actions"]
     if len(actions) != 1 or actions[0]["Type"] != "forward":
@@ -53,9 +47,28 @@ def reconcile(event, config, elb, ssm, cloudwatch):
     if weights == {config["v1"]: 100, config["v2"]: 0}:
         return {"status": "already_v1", "latch": latch}
 
-    # CloudWatch may emit no target-group datapoints after all targets disappear.
-    # Check the live Green target health only when it receives traffic and alarms
-    # have not already requested rollback. Never use an API error as health data.
+    # A persisted rollback must not depend on CloudWatch availability. For an
+    # armed controller, recheck alarms (including delayed events), but keep
+    # the independent target-health path available if the alarm read fails.
+    active = []
+    alarm_error = None
+    pending = False
+    if latch == "armed":
+        try:
+            alarms = cloudwatch.describe_alarms(AlarmNames=config["alarms"])["MetricAlarms"]
+            if ({a["AlarmName"] for a in alarms} != set(config["alarms"])
+                    or len(alarms) != len(config["alarms"])):
+                raise RuntimeError("Rollback alarms missing")
+            if any(a["StateValue"] not in {"OK", "ALARM", "INSUFFICIENT_DATA"} for a in alarms):
+                raise RuntimeError("Unexpected rollback alarm state")
+            active = [a["AlarmName"] for a in alarms if a["StateValue"] == "ALARM"]
+            pending = any(a["StateValue"] == "INSUFFICIENT_DATA" for a in alarms)
+        except Exception as exc:
+            # Scoped to the external alarm read / response validation. Do not
+            # log API response contents or treat failure as evidence of health.
+            alarm_error = exc
+            emit("rollback_alarm_read_failed", error_type=type(exc).__name__)
+
     trigger = "latched" if latch == "tripped" else "alarm"
     if latch == "armed" and not active:
         if weights[config["v2"]] <= 0:
@@ -63,7 +76,11 @@ def reconcile(event, config, elb, ssm, cloudwatch):
         green_targets = elb.describe_target_health(
             TargetGroupArn=config["v2"])["TargetHealthDescriptions"]
         if any(t["TargetHealth"]["State"] == "healthy" for t in green_targets):
-            return {"status": "healthy"}
+            if alarm_error is not None:
+                # An independent health check cannot certify business API health.
+                # Fail invocation so the existing Lambda error alarm can notify.
+                raise RuntimeError("CloudWatch alarm read failed; rollback alarms missing or unavailable") from alarm_error
+            return {"status": "observation_pending" if pending else "healthy"}
         trigger = "green_no_healthy_targets"
 
     targets = elb.describe_target_health(TargetGroupArn=config["v1"])["TargetHealthDescriptions"]

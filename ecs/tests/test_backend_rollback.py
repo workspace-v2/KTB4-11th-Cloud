@@ -160,6 +160,49 @@ class RollbackTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "alarms missing"):
             self.run_controller()
 
+    def test_cloudwatch_api_failure_green_empty_rolls_back(self):
+        self.cw.describe_alarms.side_effect = RuntimeError("CloudWatch unavailable")
+        self.elb.describe_target_health.side_effect = lambda TargetGroupArn: {
+            "TargetHealthDescriptions": [] if TargetGroupArn == "green" else [
+                {"TargetHealth": {"State": "healthy"}}]}
+        self.assertEqual(self.run_controller()["status"], "rolled_back")
+        self.elb.modify_rule.assert_called_once()
+
+    def test_cloudwatch_api_failure_green_healthy_raises_without_mutation(self):
+        self.cw.describe_alarms.side_effect = RuntimeError("CloudWatch unavailable")
+        with self.assertRaisesRegex(RuntimeError, "CloudWatch"):
+            self.run_controller()
+        self.elb.describe_target_health.assert_called_once_with(TargetGroupArn="green")
+        self.elb.modify_rule.assert_not_called()
+        self.ssm.put_parameter.assert_not_called()
+
+    def test_missing_alarm_green_empty_rolls_back(self):
+        self.cw.describe_alarms.return_value = {"MetricAlarms": []}
+        self.elb.describe_target_health.side_effect = lambda TargetGroupArn: {
+            "TargetHealthDescriptions": [] if TargetGroupArn == "green" else [
+                {"TargetHealth": {"State": "healthy"}}]}
+        self.assertEqual(self.run_controller()["status"], "rolled_back")
+
+    def test_tripped_reconciliation_does_not_depend_on_cloudwatch(self):
+        self.latch("tripped")
+        self.cw.describe_alarms.side_effect = RuntimeError("CloudWatch unavailable")
+        self.assertEqual(self.run_controller()["status"], "rolled_back")
+        self.cw.describe_alarms.assert_not_called()
+        self.ssm.put_parameter.assert_not_called()
+
+    def test_missing_cloudwatch_and_no_healthy_blue_never_mutates(self):
+        self.cw.describe_alarms.side_effect = RuntimeError("CloudWatch unavailable")
+        self.elb.describe_target_health.return_value = {"TargetHealthDescriptions": []}
+        with self.assertRaisesRegex(RuntimeError, "V1 has no healthy"):
+            self.run_controller()
+        self.elb.modify_rule.assert_not_called()
+        self.ssm.put_parameter.assert_not_called()
+
+    def test_insufficient_data_with_healthy_green_is_not_readiness(self):
+        self.cw.describe_alarms.return_value["MetricAlarms"][0]["StateValue"] = "INSUFFICIENT_DATA"
+        self.assertEqual(self.run_controller()["status"], "observation_pending")
+        self.elb.modify_rule.assert_not_called()
+
     def test_alarm_event_validated_then_rechecked(self):
         self.event.update(source="aws.cloudwatch", **{"detail-type": "CloudWatch Alarm State Change", "resources": ["arn:aws:cloudwatch:ap-northeast-2:123:alarm:errors"], "detail": {"alarmName": "errors", "state": {"value": "ALARM"}}})
         self.assertEqual(self.run_controller()["status"], "rolled_back")

@@ -138,3 +138,7 @@ FRESH_PLAN: tripped latch -> Green 0
 격리 runner에서 `terraform init -backend=false`, import, plan, show -json, apply를 수행했다. 실행 결과 Success. 원시 JSONL 로그는 테스트 runner의 EBS에 보존했다. 실험 전용 ALB 규칙, SSM 파라미터 및 임시 IAM 인라인 정책은 정리했다.
 
 실제 provider의 Plan JSON과 실제 ALB/SSM 연동에서 stale plan 차단을 확인했다. 단, 외부 롤백은 별도 규칙에서 API로 모의했으며 Guard는 Apply 중 경합을 원자적으로 차단하지 못한다. 운영 배포 성공을 의미하지 않는다.
+
+## P1-3 후속 고도화
+
+[결측 대응 및 Canary 판단 기준 고도화](p1-3-canary-policy.md): CloudWatch 조회 실패와 타깃 상태 확인의 분리, 저부하 후보의 정량 분석, 수동 전환 증거 검사기. 기존 저부하 옵션의 기본값과 운영 Apply 경로는 유지한다.

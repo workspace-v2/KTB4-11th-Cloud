@@ -1,6 +1,6 @@
 """Read-only characterization of upstream reconcile() using stateful fakes.
 
-Tests 01–06 record observed behavior; test 07 is a regression test after the live experiment.
+Tests 01–04 and 06 record observed behavior; tests 05 and 07 are updated regression tests.
 No AWS API, credentials, Terraform executable or remote state is used.
 """
 import importlib.util
@@ -94,15 +94,14 @@ class Characterization(unittest.TestCase):
         self.assertEqual(lab.model_plan(10), 10)
         lab.ssm.put_parameter.assert_not_called()
 
-    def test_05_missing_alarms_while_tripped_blocks_reconciliation(self):
+    def test_05_missing_alarms_while_tripped_does_not_block_reconciliation(self):
         lab = Lab()
         lab.latch = "tripped"
         lab.cw.describe_alarms.side_effect = None
         lab.cw.describe_alarms.return_value = {"MetricAlarms": []}
-        with self.assertRaisesRegex(RuntimeError, "alarms missing"):
-            lab.run()
-        self.assertEqual(lab.green, 20)
-        lab.elb.modify_rule.assert_not_called()
+        self.assertEqual(lab.run()["status"], "rolled_back")
+        self.assertEqual(lab.green, 0)
+        lab.cw.describe_alarms.assert_not_called()
 
     def test_06_minimum_request_and_error_threshold_model(self):
         # Models the numeric expression only; no CloudWatch evaluation/timing.

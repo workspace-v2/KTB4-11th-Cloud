@@ -7,6 +7,13 @@ on:
       - 'docs/experiments/p1-rollback/verify_migration_http.py'
       - 'docs/experiments/p1-rollback/verify_canary_low_traffic.py'
       - 'ecs/backend_rollback.tf'
+      - 'ecs/lambda/backend_rollback.py'
+      - 'ecs/tests/test_backend_rollback.py'
+      - 'docs/experiments/p1-rollback/test_characterization.py'
+      - 'docs/experiments/p1-rollback/analyze_canary_policy.py'
+      - 'docs/experiments/p1-rollback/canary-policy-results.csv'
+      - '.github/scripts/canary_promotion_check.py'
+      - 'scripts/tests/test_canary_promotion_check.py'
       - 'docker-compose.yaml'
       - 'docs/experiments/p1-rollback/backend-check/**'
       - '.github/workflows/p1-local-plan-lab.yml'
@@ -50,6 +57,25 @@ jobs:
           PYTHON
       - name: Verify low-volume canary alarm policy
         run: python3 docs/experiments/p1-rollback/verify_canary_low_traffic.py
+      - name: Check monitoring fallback and Canary evidence policy
+        run: |
+          python3 docs/experiments/p1-rollback/test_characterization.py
+          python3 -m unittest discover -s scripts/tests -p 'test_canary_promotion_check.py' -v
+          python3 docs/experiments/p1-rollback/analyze_canary_policy.py --test
+          python3 docs/experiments/p1-rollback/analyze_canary_policy.py > /tmp/canary-policy-results.csv
+          python3 - <<'PYTHON'
+          import csv, math
+          from pathlib import Path
+          def rows(path):
+              with Path(path).open() as f:
+                  return list(csv.DictReader(f))
+          actual = rows("/tmp/canary-policy-results.csv")
+          expected = rows("docs/experiments/p1-rollback/canary-policy-results.csv")
+          assert len(actual) == len(expected) == 72
+          for a, e in zip(actual, expected):
+              assert a.keys() == e.keys()
+              assert all(math.isclose(float(a[k]), float(e[k]), rel_tol=1e-10, abs_tol=1e-14) for k in a)
+          PYTHON
   backend-drain:
     if: github.repository == 'workspace-v2/KTB4-11th-Cloud'
     runs-on: ubuntu-24.04
