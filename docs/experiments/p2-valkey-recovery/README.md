@@ -8,7 +8,7 @@ StockSpoon market-http 원본 AI 저장소의 커밋
 두 채널의 ACK 확인, 재연결 실패 시 1~30초 백오프와 연결 정리가 구현되어 있다.
 기존 구현을 재작성하지 않고 실제 소켓과 HTTP 응답 수준에서 확인하는 것이 목표다.
 
-Cloud 포크의 `feat/p2-valkey-recovery-lab` 전용 GitHub Actions workflow에서
+Cloud 포크의 `test/2-recovery` 전용 GitHub Actions workflow에서
 Valkey 8.1.4 서비스 컨테이너와 AI 레포의 잠금 파일을 사용한다.
 AWS 인증, 실제 Kiwoom API, 운영 DB, 기존 리소스는 사용하지 않는다.
 AI 레포의 코드 및 배포 설정은 수정하지 않는다.
