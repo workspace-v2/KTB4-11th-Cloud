@@ -1,7 +1,7 @@
 name: P1 Local Terraform Plan Lab
 on:
   push:
-    branches: [feat/p1-rollback-safety]
+    branches: [feat/1-rollback]
     paths:
       - 'docs/experiments/p1-rollback/reproduce_saved_plan.py'
       - 'docs/experiments/p1-rollback/verify_migration_http.py'
