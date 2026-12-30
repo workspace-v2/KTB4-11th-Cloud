@@ -7,6 +7,8 @@ on:
       - "scripts/log_baseline/**"
       - "scripts/log_capacity/**"
       - "scripts/log_tuning/**"
+      - "scripts/log_wal/**"
+      - "monitoring/log-pipeline/**"
       - "scripts/tests/test_log_*.py"
       - ".github/workflows/log-validation.yml"
   workflow_dispatch:
@@ -42,7 +44,7 @@ jobs:
       - name: Test accounting and study selection
         run: python3 -m unittest discover -s scripts/tests -p 'test_log_*.py' -v
       - name: Check Python syntax
-        run: python3 -m compileall -q scripts/log_baseline scripts/log_capacity scripts/log_tuning
+        run: python3 -m compileall -q scripts/log_baseline scripts/log_capacity scripts/log_tuning scripts/log_wal
       - name: Pull immutable multi-platform fixture images
         run: |
           docker pull "$ALLOY_IMAGE"
@@ -51,8 +53,12 @@ jobs:
           docker tag "$LOKI_IMAGE" grafana/loki:3.7.8
           docker pull "$PYTHON_IMAGE"
           docker tag "$PYTHON_IMAGE" python:3.14-alpine
-      - name: Validate original configs and exercise delivery once
-        run: python3 scripts/log_baseline/run.py --out docs/experiments/log-baseline/artifacts/ci --runs 1
+      - name: Prove legacy WAL loss with receiver stopped and collector SIGKILL
+        run: python3 scripts/log_wal/reproduce.py --out docs/experiments/log-baseline/artifacts/wal-proof --transport wal
+      - name: Require persistent queue recovery under the identical fault
+        run: python3 scripts/log_wal/reproduce.py --out docs/experiments/log-baseline/artifacts/queue-proof --transport otlp
+      - name: Validate original and candidate configs and exercise delivery once
+        run: python3 scripts/log_baseline/run.py --out docs/experiments/log-baseline/artifacts/ci --runs 1 --transport otlp
       - name: Require complete delivery and cleanup evidence
         run: |
           python3 - <<'PY'
@@ -61,15 +67,32 @@ jobs:
           root = Path('docs/experiments/log-baseline/artifacts/ci')
           validation = json.loads((root / 'validation/summary.json').read_text())
           assert len(validation) == 4 and all(x['returncode'] == 0 for x in validation)
+          candidate = json.loads((root / 'candidate-validation/summary.json').read_text())
+          assert len(candidate) == 2 and all(x['returncode'] == 0 for x in candidate)
           results = json.loads((root / 'results.json').read_text())
           assert len(results) == 1
           result = results[0]
           assert result['pass'] and result['expected_unique'] == result['received_unique'] == 400
           assert result['duplicate_rows'] == 0 and result['excluded_generated'] == 80
           assert not result['excluded_leaks']
+          assert not result['identity_errors'] and all(x['pass'] for x in result['by_source'].values())
           cleanup = json.loads((root / result['run_id'] / 'cleanup.json').read_text())
           assert cleanup and all(x['returncode'] == 0 for x in cleanup)
-          print('Original config validation 4/4; unique delivery 400/400; duplicates 0; cleanup passed')
+          for scenario, transport in [('wal-proof', 'wal'), ('queue-proof', 'otlp')]:
+              folder = root.parent / scenario
+              reports = list(folder.glob('ss-log12-*/summary.json'))
+              assert len(reports) == 1
+              proof = json.loads(reports[0].read_text())
+              assert proof['transport'] == transport and proof['expected_unique'] == 100
+              if transport == 'wal':
+                  assert proof['known_bug_reproduced'] and proof['received_unique'] == 50
+                  assert proof['restart_current_segments'] == [1]
+              else:
+                  assert proof['pass'] and proof['received_unique'] == 100 and proof['duplicate_rows'] == 0
+                  assert len(proof['pending_ids_in_queue_before_kill']) == 50
+              cleanup = json.loads((reports[0].parent / 'cleanup.json').read_text())
+              assert cleanup and all(x['returncode'] == 0 for x in cleanup)
+          print('Legacy WAL defect observed 50/100; persistent queue 100/100; original validation 4/4; candidate 2/2; Docker delivery 400/400; duplicates and identity errors 0; cleanup passed')
           PY
       - name: Upload bounded synthetic evidence
         if: always()
@@ -82,5 +105,10 @@ jobs:
             docs/experiments/log-baseline/artifacts/ci/manifest.json
             docs/experiments/log-baseline/artifacts/ci/results.json
             docs/experiments/log-baseline/artifacts/ci/validation/*
+            docs/experiments/log-baseline/artifacts/ci/candidate-validation/*
             docs/experiments/log-baseline/artifacts/ci/ss-log12-*/*.json
             docs/experiments/log-baseline/artifacts/ci/ss-log12-*/*.log
+            docs/experiments/log-baseline/artifacts/wal-proof/ss-log12-*/*.json
+            docs/experiments/log-baseline/artifacts/wal-proof/ss-log12-*/*.log
+            docs/experiments/log-baseline/artifacts/queue-proof/ss-log12-*/*.json
+            docs/experiments/log-baseline/artifacts/queue-proof/ss-log12-*/*.log

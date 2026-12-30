@@ -73,6 +73,8 @@ BE 형식 합성 텍스트 / AI 형식 합성 JSON
 
 ## PR CI (#15)
 
-Log Pipeline Validation workflow는 고정된 multi-platform 이미지 digest로 원본 validate 4개와 이 Docker 전달 실험 1회를 실행한다. 집계·비교군 선정 회귀도 함께 수행하며 고유 수신 400/400·조회상 중복 0·제외 누출 0·정리 종료 코드 0을 별도 gate로 확인한다. 대량 raw/WAL 대신 제한된 합성 JSON/진단만 7일 artifact로 남긴다.
+#17 후속에서 원본 WAL의 SIGKILL 복구 누락을 격리 재현했다. `--transport wal`은 원본 비교 경로로 보존하며, 신규 `--transport otlp`은 공식 file-backed OTLP queue 후보를 사용한다. [원인·대안·한계](../log_wal/README.md)를 함께 참조한다. 운영 설정은 자동 교체하지 않는다.
+
+Log Pipeline Validation workflow는 고정된 multi-platform 이미지 digest로 알려진 WAL 결함 재현(50/100), 같은 장애 조건의 영속 큐 회복(100/100), 원본 validate 4개·후보 validate 2개와 후보 경로의 Docker 전달 실험 1회를 실행한다. 집계·비교군 선정·marker/identity 회귀도 함께 수행하며 고유 수신 400/400·조회상 중복 0·제외 누출 0·본문/라벨/이벤트 시각 보존·정리 종료 코드 0을 별도 gate로 확인한다. 대량 raw/WAL 대신 제한된 합성 JSON/진단만 7일 artifact로 남긴다.
 
 CI Linux amd64의 짧은 전달 결과와 로컬 arm64의 과부하/한도 비교 수치를 구분한다. 워크플로에는 AWS 자격증명·Terraform apply·배포 단계가 없다.
