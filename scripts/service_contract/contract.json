@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "issue": 18,
+  "status": "source_contract_only",
+  "sources": {
+    "cloud": {
+      "repository": "workspace-v2/KTB4-11th-Cloud",
+      "sha": "e0490faf8b2e3799f5c849085b1e1d6c9c9d0124",
+      "files": [
+        {
+          "path": "ecs/svc_backend.tf",
+          "sha256": "d1eec06044615ca5ada03e80d093a913a490a5ec36388b0a5e8ac1763ca05180"
+        },
+        {
+          "path": "ecs/svc_market_http.tf",
+          "sha256": "c4e41844a76fc0d519bc47503747cf6abf820204194a4764aed23ed6492166a0"
+        },
+        {
+          "path": "ecs/svc_market_common.tf",
+          "sha256": "646d514d6b3ed3a9d3b3e697a3eafd8e2be57e589e6da8f49e71bfc80845bc71"
+        },
+        {
+          "path": "ecs/cross_root_rules.tf",
+          "sha256": "0324dce04915c2f6b641de797fcbaaf44c497ba8e17426942b70dc5ebd4460b5"
+        },
+        {
+          "path": "ecs/variables.tf",
+          "sha256": "c2b78e9ddc91c01e2c30376ac0c7644e472beed2ca07a38a8b0397968a07c486"
+        }
+      ]
+    },
+    "ai": {
+      "repository": "workspace-v2/KTB4-11th-AI",
+      "sha": "120fc1cab000903ec1bb41edf7d963767e7fa76a",
+      "files": [
+        {
+          "path": "AGENTS.md",
+          "sha256": "e89e18dbd519f005722a2295408b811bb9041b76b3fada85f10f26a582a7ed69"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "ea80ab64fc793e42d2364f88012af69965622a392fd58a9c8c11a79d16f872e3"
+        },
+        {
+          "path": "uv.lock",
+          "sha256": "1dfa018be5dfc3a397101167b8d93dc6fc12fa09b52af84c45ef1ad24812c313"
+        },
+        {
+          "path": "docker/app.Dockerfile",
+          "sha256": "84d16950391be6b84171c452dd2131a12883b4953888bd594c11dcb31cc2e76a"
+        },
+        {
+          "path": "docker/market-http.Dockerfile",
+          "sha256": "a4e782b59ac1c09a19ead6c73eb82fa861b2cb4a4bf025de9de587e39f0b6164"
+        },
+        {
+          "path": "docker/market-streamer.Dockerfile",
+          "sha256": "d264ecbe2c11428c4b86668d97f4a3d6fe1d0cf0830bf9e234c2b87f4dff6ca3"
+        },
+        {
+          "path": "docker/requirements/market-http.txt",
+          "sha256": "7291a0de07e2e548029d157b51fa58fe1165500822eef35a91bbe7548937c561"
+        },
+        {
+          "path": "docker/requirements/market-streamer.txt",
+          "sha256": "30e1f255b685344aabd31e12c2787367f5a1ee493032bdb0c866cef29c4a4d3b"
+        },
+        {
+          "path": "services/market-http/pyproject.toml",
+          "sha256": "6727107a52b839243e269cded8b8c70b05a24ad0873306452773c95144667d46"
+        },
+        {
+          "path": "services/market-http/src/market_http/__main__.py",
+          "sha256": "dd7e110c4dd170e90847841b6c6cc8317684cee0228597e1acbd137a23a68274"
+        },
+        {
+          "path": "services/market-http/src/market_http/app.py",
+          "sha256": "631d1695ba6a6d5f738e4687b60d970002ef39636855ba3f560d501094824639"
+        },
+        {
+          "path": "services/market-http/src/market_http/settings.py",
+          "sha256": "968331447e3fc520982b22a536c093f5bacff448c5ea7d07d4fd411ff1f125b9"
+        },
+        {
+          "path": "services/market-http/src/market_http/market_subscription.py",
+          "sha256": "5784fcff9b83b196182b688419c4d8c3b9217072c0bb3df74bc49f6bfd56647d"
+        },
+        {
+          "path": "services/market-http/src/market_http/observability/prometheus.py",
+          "sha256": "6ed6b85b19b6e53f558bae6fdd9b6f986062ea66feda337a98ba87d3810d0620"
+        },
+        {
+          "path": "services/market-streamer/src/market_streamer/__main__.py",
+          "sha256": "f22d963390d7d5d2f4b1854d4238951b6fa2550a7c8dc84ca2b2d58727af51b8"
+        },
+        {
+          "path": "services/market-streamer/src/market_streamer/settings.py",
+          "sha256": "0e16fd17db69a2e1d154d412b968c10890f044e94ad71a7680133ed79b7570bb"
+        },
+        {
+          "path": "services/market-streamer/src/market_streamer/stream.py",
+          "sha256": "02632bcf57f0f7f0f92f482c159991ecc137c4c08a4937733cad599530b6a523"
+        },
+        {
+          "path": "infrastructure/systemd/ktb-market-streamer.timer",
+          "sha256": "a753b24c59a68cd91e20cff8cf0ffbe8f48267e3c5a1e13173d03bad7ec95909"
+        },
+        {
+          "path": "infrastructure/systemd/ktb-market-streamer.service.in",
+          "sha256": "6c042f06954ed2b59ac2b8d6092fd980ef64567d7ddc793817324adc0a637183"
+        },
+        {
+          "path": ".github/workflows/ci-dev.yaml",
+          "sha256": "ae47705fe44b53058caf9f6d0954376cc8092ce63294ec3c575f36d29cb4b1fc"
+        },
+        {
+          "path": ".github/workflows/ci-main.yaml",
+          "sha256": "ff75ace5d0302a28b75eaa3dafacd24f4adc29086c0935bb7cca0400fc79a4c8"
+        },
+        {
+          "path": ".github/workflows/cd-dev.yaml",
+          "sha256": "7b8f16536bd034cb7ef66afffd072877df426257d3a88b8dddec72df2e677b90"
+        },
+        {
+          "path": ".github/workflows/cd-main.yaml",
+          "sha256": "411d6aa6ac74dcae4c95aed720ba0441cc29bebd4dbf53a1669a0b52873b7889"
+        },
+        {
+          "path": "services/market-http/tests/test_app.py",
+          "sha256": "9e0697fc331c4818dbdc5bff3ed56ace74c8b88222237bd7fdc12093afa3d486"
+        },
+        {
+          "path": "services/market-http/tests/test_settings.py",
+          "sha256": "07383961dcbd264ea95819c7d57129adc5df38ffa3432d9c8ccd3158e5a6f5e1"
+        },
+        {
+          "path": "services/market-http/tests/test_prometheus.py",
+          "sha256": "db15a6ebf4855149a04d28cc9e9ccaf308772e0f6d549fab32e7ce07af99182f"
+        },
+        {
+          "path": "services/market-http/tests/test_market_subscription.py",
+          "sha256": "686dab3c17a4edebad285b638d69b6d5cc04450e608d0d5da1344befb1bad079"
+        }
+      ]
+    },
+    "be": {
+      "repository": "workspace-v2/KTB4-11th-BE",
+      "sha": "60e0e56130ae39460dc1dd8bbe7956e4077e8695",
+      "files": [
+        {
+          "path": "AGENTS.md",
+          "sha256": "3444b2ac8a423e6c228c5b9b2506a4265f185e15f069332d3659c32f8df6aac1"
+        },
+        {
+          "path": "Dockerfile",
+          "sha256": "e11ecb4e8324727825ea4a4f0b1dc0b3e69477cf8055b280e418a0d5bc7a934c"
+        },
+        {
+          "path": "build.gradle",
+          "sha256": "f2a2621de462efb1b578bcdef268ebbbdcc5b38dc71ca88abac231cb1a2b304c"
+        },
+        {
+          "path": "src/main/resources/application.yaml",
+          "sha256": "c8d808a86c349f3021fed98c500cf1a106edac3a0aeabc6430ec8136c03c2934"
+        },
+        {
+          "path": "src/main/java/com/stock_spoon/river_be/config/SecurityConfig.java",
+          "sha256": "98d69ab68abef796393cf493443444540d40958e6b648b2107bba85987d321b0"
+        },
+        {
+          "path": "src/main/java/com/stock_spoon/river_be/config/UserRateLimitConfiguration.java",
+          "sha256": "5c036f53eda1dba3ccf879066d4272b697a0e504525d66ce5789dd60acd362f5"
+        },
+        {
+          "path": "src/main/java/com/stock_spoon/river_be/market/MarketHttpConfig.java",
+          "sha256": "d064223c1a24731f9b418705c47c087e6e97732ee69e0a7454b68447e72d020d"
+        },
+        {
+          "path": "src/main/java/com/stock_spoon/river_be/order/messaging/OrderQueueConfiguration.java",
+          "sha256": "42693cae8d3f2e0210b6da9b2adac391928e9238c759f0d415122bb5550877aa"
+        },
+        {
+          "path": "src/main/java/com/stock_spoon/river_be/account/controller/AccountController.java",
+          "sha256": "5d91ce409f027059e549b623ccb43066517f5fed6cd2e28d05edfdfe312617cf"
+        },
+        {
+          "path": ".github/workflows/ci-dev.yaml",
+          "sha256": "0f88e00e60fc066547a54ee4bf56ce8bf541ffee74c01d83159d0ff00f763bae"
+        },
+        {
+          "path": ".github/workflows/cd-ecs-v2.yaml",
+          "sha256": "b39d34445c9b89d36a18d013b75e0f3704b42b19005d6f1f13fb5a873a0ab296"
+        }
+      ]
+    }
+  },
+  "services": {
+    "backend": {
+      "source": "be",
+      "kind": "Deployment candidate",
+      "container_port": 8080,
+      "image_command": "preserve Java ENTRYPOINT",
+      "representative_api": "GET /api/v1/users/me/accounts (synthetic JWT + isolated seed)",
+      "current_health": "GET /actuator/health",
+      "probe_gap": "only exact health URL permitAll; groups require enablement and access verification",
+      "required_dependencies": [
+        "isolated MySQL (ProxySQL separate comparison)",
+        "isolated Valkey"
+      ],
+      "image_ref": null,
+      "image_validation": "not_built_for_this_contract"
+    },
+    "market-http": {
+      "source": "ai",
+      "kind": "Deployment candidate",
+      "container_port": 8000,
+      "command": [
+        "market-http"
+      ],
+      "combined_image_default_forbidden": [
+        "portfolio-rebalancer"
+      ],
+      "current_health": "GET /health; constant status ok after startup; no request-time dependency checks",
+      "required_env": [
+        "MARKET_HTTP_QUESTDB_CONF",
+        "MARKET_HTTP_POSTGRES_DSN",
+        "MARKET_HTTP_VALKEY_HOST"
+      ],
+      "route_contract": "strip /market prefix; docs root_path does not move application routes",
+      "representative_sse": "GET /orderbooks/stream (synthetic advancing marker)",
+      "image_ref": null,
+      "image_validation": "not_built_for_this_contract"
+    },
+    "market-streamer": {
+      "source": "ai",
+      "kind": "scheduled Job candidate, exclude live external feed from first local stage",
+      "command": [
+        "market-streamer"
+      ],
+      "default_external_mode": "real",
+      "default_stop_at_kst": "15:40",
+      "schedule_in_source": "weekdays 08:50 Asia/Seoul via systemd + flock",
+      "local_replacement": "synthetic price/orderbook snapshot and PubSub publisher; not real streamer validation",
+      "image_ref": null,
+      "image_validation": "not_built_for_this_contract"
+    }
+  },
+  "local_cluster_plan": {
+    "method": "kubeadm",
+    "control_planes": 1,
+    "workers": 3,
+    "target_architecture": "linux/arm64 candidate; verify Linux VM before image acceptance",
+    "created": false
+  },
+  "aws_cluster_plan": {
+    "control_planes": 3,
+    "workers": 3,
+    "architecture": "undecided; separate approval",
+    "created": false
+  },
+  "service_deployment_gate": "blocked_pending_images_and_probes",
+  "side_effects": "no VM creation, no deployment, no financial API, no shared DB changes"
+}
