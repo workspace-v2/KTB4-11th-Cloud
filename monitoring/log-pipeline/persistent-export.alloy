@@ -1,0 +1,60 @@
+// Application log export candidate. Mount the same storage.path on restart.
+// Keep the receiver/queue/storage component IDs stable across config releases.
+otelcol.receiver.loki "durable" {
+  output {
+    logs = [otelcol.processor.transform.log_identity.input]
+  }
+}
+
+otelcol.processor.transform "log_identity" {
+  error_mode = "propagate"
+  log_statements {
+    context = "log"
+    statements = [
+      `set(attributes["service.name"], attributes["service_name"])`,
+      `delete_key(attributes, "service_name")`,
+      `delete_key(attributes, "loki.attribute.labels")`,
+      // Discard the bridge's receipt time: it changes on Docker replay and
+      // would make identical timestamp/body entries have different metadata.
+      // Keep the original event timestamp unchanged.
+      `set(observed_time_unix_nano, 0)`,
+    ]
+  }
+  output {
+    logs = [otelcol.processor.groupbyattrs.log_labels.input]
+  }
+}
+
+// The Loki bridge emits stream labels as log attributes. Promote the known
+// stream identity to resource attributes for Loki's native OTLP receiver.
+otelcol.processor.groupbyattrs "log_labels" {
+  keys = ["cluster", "service.name", "environment", "host", "host_role", "task_id", "stream", "job", "filename"]
+  output {
+    logs = [otelcol.exporter.otlphttp.durable.input]
+  }
+}
+
+otelcol.storage.file "logs" {
+  directory = sys.env("LOG_QUEUE_DIRECTORY")
+  fsync = true
+}
+
+otelcol.exporter.otlphttp "durable" {
+  client {
+    endpoint = sys.env("LOKI_OTLP_URL")
+    timeout = "5s"
+  }
+  sending_queue {
+    enabled = true
+    storage = otelcol.storage.file.logs.handler
+    queue_size = 10000
+    num_consumers = 1
+    block_on_overflow = true
+  }
+  retry_on_failure {
+    enabled = true
+    initial_interval = "1s"
+    max_interval = "5s"
+    max_elapsed_time = "0s"
+  }
+}

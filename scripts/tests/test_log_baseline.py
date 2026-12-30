@@ -2,6 +2,8 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+import tempfile
+import zlib
 
 PATH = Path(__file__).resolve().parents[1] / "log_baseline/run.py"
 SPEC = importlib.util.spec_from_file_location("log_baseline", PATH)
@@ -48,6 +50,32 @@ class LogAccountingTests(unittest.TestCase):
             self.assertIn('max_segment_age = "1h"', text)
             self.assertNotIn('prometheus.exporter.unix', text)
         self.assertNotIn('loki.source.journal', BASELINE.app_config("ai"))
+
+    def test_wal_proof_requires_valid_marker_and_records_only_literal_presence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            marker = b"01" + (0).to_bytes(8, "big")
+            marker += zlib.crc32(marker).to_bytes(4, "big")
+            (root / "segment_marker").write_bytes(marker)
+            (root / "00000000").write_bytes(b"event_id=fixture-0000 body=x")
+            expected = [{"event_id": "fixture-0000"}, {"event_id": "fixture-0001"}]
+            result = BASELINE.wal_evidence(root, expected)
+            self.assertTrue(result["markers"][0]["valid"])
+            self.assertEqual(result["markers"][0]["segment"], 0)
+            self.assertEqual(result["segments"][0]["literal_ids_present"], ["fixture-0000"])
+            for raw in [b"", marker[:-1], b"XX" + marker[2:], marker[:-1] + bytes([marker[-1] ^ 1])]:
+                (root / "segment_marker").write_bytes(raw)
+                self.assertFalse(BASELINE.wal_evidence(root, self.inputs)["markers"][0]["valid"])
+
+    def test_identity_rejects_changed_service_or_timestamp_even_with_complete_ids(self):
+        expected = [{"event_id": "a", "source": "backend"}]
+        row = {"line": "event_id=a body=x", "timestamp": "123", "labels": {
+            "cluster": "lab", "service_name": "backend", "environment": "lab",
+            "host": "collector", "task_id": "lab-backend"}}
+        self.assertEqual(BASELINE.identity_errors(expected, [row], "lab", [row]), [])
+        changed = {**row, "timestamp": "124", "labels": {**row["labels"], "service_name": "unknown_service"}}
+        errors = BASELINE.identity_errors(expected, [changed], "lab", [row])
+        self.assertEqual({x["kind"] for x in errors}, {"stream_labels", "event_timestamp"})
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -62,6 +63,30 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
+def wal_evidence(directory, expected):
+    """Read-only evidence. Literal absence in Snappy WAL does NOT prove absence."""
+    result = {"markers": [], "segments": [], "queue_files": []}
+    for path in sorted(directory.rglob("segment_marker")):
+        raw = path.read_bytes()
+        valid = (len(raw) == 14 and raw[:2] == b"01" and
+                 zlib.crc32(raw[:10]) == int.from_bytes(raw[10:], "big"))
+        result["markers"].append({"path": str(path.relative_to(directory)),
+                                  "hex": raw.hex(), "valid": valid,
+                                  "segment": int.from_bytes(raw[2:10], "big") if valid else None})
+    for path in sorted(directory.rglob("*")):
+        if path.is_file() and (re.fullmatch(r"\d{8}", path.name) or
+                               "log-queue" in path.parts):
+            raw = path.read_bytes()
+            kind = "segments" if path.name.isdigit() else "queue_files"
+            result[kind].append({"path": str(path.relative_to(directory)),
+                                       "segment": int(path.name) if kind == "segments" else None,
+                                       "bytes": len(raw),
+                                       "sha256": hashlib.sha256(raw).hexdigest(),
+                                       "literal_ids_present": [x["event_id"] for x in expected
+                                                               if x["event_id"].encode() in raw]})
+    return result
+
+
 def request(url, body=None, timeout=4):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data, {"Content-Type": "application/json"})
@@ -92,14 +117,22 @@ def port(name, internal):
     raise RuntimeError(f"no published port {internal}: {name}")
 
 
-def app_config(source):
+def app_config(source, transport="wal"):
     text = (ROOT / SOURCES[source]).read_text()
     if source == "ecs":
-        return text.split('prometheus.exporter.unix "host"')[0]
-    prefix = text.split("// Host logs")[0]
-    writer = text.split('loki.write "server" {', 1)[1]
-    writer = writer.split('prometheus.exporter.unix "host"')[0]
-    return prefix + 'loki.write "server" {' + writer
+        config = text.split('prometheus.exporter.unix "host"')[0]
+    else:
+        prefix = text.split("// Host logs")[0]
+        writer = text.split('loki.write "server" {', 1)[1]
+        writer = writer.split('prometheus.exporter.unix "host"')[0]
+        config = prefix + 'loki.write "server" {' + writer
+    if transport == "wal":
+        return config
+    if transport != "otlp":
+        raise ValueError("unknown log transport")
+    return (config.split('loki.write "server" {')[0].replace(
+        "loki.write.server.receiver", "otelcol.receiver.loki.durable.receiver") +
+        (ROOT / "monitoring/log-pipeline/persistent-export.alloy").read_text())
 
 
 def event_id(line):
@@ -144,6 +177,43 @@ def percentile(values, p):
     return sorted(values)[max(0, math.ceil(len(values) * p) - 1)] if values else None
 
 
+def identity_errors(expected, rows, cluster, prior):
+    wanted = {x["event_id"]: x for x in expected}
+    earlier = {event_id(x["line"]): x["timestamp"] for x in prior}
+    errors = []
+    for row in rows:
+        key = event_id(row["line"])
+        if key not in wanted:
+            continue
+        source = wanted[key]["source"]
+        labels = row["labels"]
+        valid = (labels.get("cluster") == cluster and labels.get("service_name") == source and
+                 labels.get("environment") == "lab" and bool(labels.get("host")))
+        if source == "backend":
+            valid &= labels.get("task_id") == f"{cluster}-backend"
+        else:
+            valid &= labels.get("host_role") == "ai"
+        if not valid:
+            errors.append({"event_id": key, "kind": "stream_labels"})
+        if key in earlier and earlier[key] != row["timestamp"]:
+            errors.append({"event_id": key, "kind": "event_timestamp"})
+    return errors
+
+
+def loki_config(transport):
+    if transport == "wal":
+        return LOKI_CONFIG
+    if transport != "otlp":
+        raise ValueError("unknown log transport")
+    return LOKI_CONFIG.replace("  ingestion_rate_mb: 4", """  otlp_config:
+    resource_attributes:
+      ignore_defaults: true
+      attributes_config:
+        - action: index_label
+          attributes: [cluster, service.name, environment, host, host_role, task_id, stream, job, filename]
+  ingestion_rate_mb: 4""")
+
+
 def validate_sources(out, image):
     folder = out / "validation"
     folder.mkdir(exist_ok=True)
@@ -172,12 +242,34 @@ def validate_sources(out, image):
     return all(item["returncode"] == 0 for item in results)
 
 
+def validate_export_profiles(out, image):
+    folder = out / "candidate-validation"
+    folder.mkdir(exist_ok=True)
+    results = []
+    for source in SOURCES:
+        config = folder / f"{source}.alloy"
+        config.write_text(app_config(source, "otlp"))
+        result = docker("run", "--rm", "--network", "none",
+                        "-e", "LOKI_OTLP_URL=http://loki:3100/otlp",
+                        "-e", "LOG_QUEUE_DIRECTORY=/tmp/log-queue",
+                        "-e", "TASK_FAMILY_REGEX=lab-(backend|market-http|frontend)",
+                        "-e", "AI_SERVICE_REGEX=market-streamer|market-http",
+                        "-v", f"{config}:/tmp/profile.alloy:ro", image,
+                        "validate", "--stability.level=public-preview", "/tmp/profile.alloy", check=False)
+        (folder / f"{source}.log").write_text(result.stdout + result.stderr)
+        results.append({"source": source, "returncode": result.returncode,
+                        "transport": "otlp", "stability": "public-preview"})
+    write_json(folder / "summary.json", results)
+    return all(x["returncode"] == 0 for x in results)
+
+
 class Experiment:
-    def __init__(self, out, index, images):
+    def __init__(self, out, index, images, transport="wal"):
         self.name = f"ss-log12-{int(time.time())}-{index}"
         self.out = out / self.name
         self.out.mkdir(parents=True)
         self.images = images
+        self.transport = transport
         self.containers, self.volumes = [], []
         self.expected, self.excluded, self.first_seen = [], [], {}
         self.started_ns = time.time_ns()
@@ -205,7 +297,7 @@ class Experiment:
         docker("network", "create", "--label",
                f"stockspoon.log-baseline={self.name}", self.name)
         self.network_created = True
-        (self.out / "loki.yaml").write_text(LOKI_CONFIG)
+        (self.out / "loki.yaml").write_text(loki_config(self.transport))
         for suffix in ("loki", "ecs", "ai"):
             volume = f"{self.name}-{suffix}"
             docker("volume", "create", "--label", f"stockspoon.log-baseline={self.name}", volume)
@@ -219,8 +311,10 @@ class Experiment:
         self.collectors = []
         for source in ("ecs", "ai"):
             config = self.out / f"{source}.alloy"
-            config.write_text(app_config(source))
+            config.write_text(app_config(source, self.transport))
             env = {"LOKI_PUSH_URL": "http://loki:3100/loki/api/v1/push",
+                   "LOKI_OTLP_URL": "http://loki:3100/otlp",
+                   "LOG_QUEUE_DIRECTORY": "/var/lib/alloy/log-queue",
                    "TASK_FAMILY_REGEX": f"{self.name}-(backend|market-http|frontend)",
                    "ECS_CLUSTER": self.name, "TELEMETRY_CLUSTER": self.name,
                    "TELEMETRY_HOST": "lab", "DEPLOYMENT_ENVIRONMENT": "lab",
@@ -233,6 +327,7 @@ class Experiment:
                 args += ["-e", f"{key}={value}"]
             name = self.run_container(source, self.images["alloy"], args, [
                 "run", "--disable-reporting", "--server.http.listen-addr=0.0.0.0:12345",
+                *(["--stability.level=public-preview"] if self.transport == "otlp" else []),
                 "--storage.path=/var/lib/alloy", "/etc/alloy/lab.alloy"])
             self.collectors.append(name)
             self.collector_urls[name] = f"http://127.0.0.1:{port(name, 12345)}"
@@ -307,7 +402,7 @@ class Experiment:
                 metrics = request(url + "/metrics").decode()
                 selected = [line for line in metrics.splitlines()
                             if not line.startswith("#") and re.match(
-                                r"(?:loki_write_|process_resident_memory_bytes|go_memstats_heap_alloc_bytes)", line)]
+                                r"(?:loki_write_|otelcol_exporter_|process_resident_memory_bytes|go_memstats_heap_alloc_bytes)", line)]
                 sample["collectors"][name] = selected
             except OSError as error:
                 sample["collectors"][name] = {"error": type(error).__name__}
@@ -324,6 +419,8 @@ class Experiment:
             write_json(self.out / f"{stage}-{name.rsplit('-', 1)[-1]}-storage.json",
                        {"returncode": result.returncode, "files": files,
                         "logical_bytes": sum(p["bytes"] for p in files)})
+            write_json(self.out / f"{stage}-{name.rsplit('-', 1)[-1]}-wal-proof.json",
+                       wal_evidence(destination, self.expected))
 
     def wait_received(self, stage):
         deadline = time.monotonic() + 45
@@ -337,6 +434,7 @@ class Experiment:
                 return rows
             time.sleep(1)
         write_json(self.out / f"{stage}-failure.json", last)
+        self.snapshot(stage + "_failed")
         raise RuntimeError(f"{stage}: missing/unexpected data {last}")
 
     def execute(self):
@@ -375,6 +473,7 @@ class Experiment:
         self.mark("restart_receiver_resume")
         for name in self.collectors:
             ready(self.collector_urls[name] + "/-/ready")
+        self.snapshot("after_restart")
         self.wait_received("restart_recovered")
         time.sleep(5)
         rows = self.query()
@@ -387,6 +486,10 @@ class Experiment:
             source: compare([x for x in self.expected if x["source"] == source], [],
                             [r for r in rows if r["labels"].get("service_name") == source])
             for source in ("backend", "market-streamer")}
+        prior = json.loads((self.out / "outage_recovered-query.json").read_text())
+        summary["identity_errors"] = identity_errors(self.expected, rows, self.name, prior)
+        summary["pass"] &= (not summary["identity_errors"] and summary["duplicate_rows"] == 0 and
+                            all(x["pass"] for x in summary["by_source"].values()))
         delays = [(self.first_seen[x["event_id"]] - x["created_ns"]) / 1e9
                   for x in self.expected if x["event_id"] in self.first_seen]
         summary["observed_delay_seconds"] = {"p50": percentile(delays, .5),
@@ -421,6 +524,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--transport", choices=("wal", "otlp"), default="wal")
     args = parser.parse_args()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -438,6 +542,8 @@ def main():
         "script_hashes": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in Path(__file__).parent.glob("*.py")},
         "images": image_details, "runs_requested": args.runs,
+        "transport": args.transport,
+        "export_template_sha256": hashlib.sha256((ROOT / "monitoring/log-pipeline/persistent-export.alloy").read_bytes()).hexdigest(),
         "network": {"driver": "bridge", "published_bind": "127.0.0.1",
                     "external_egress_firewall": False, "usage_reporting": False},
         "engine_version": docker("version", "--format", "{{.Server.Version}}").stdout.strip(),
@@ -450,13 +556,15 @@ def main():
     for script in Path(__file__).parent.glob("*.py"):
         (snapshots / script.name).write_bytes(script.read_bytes())
     valid = validate_sources(args.out, images["alloy"])
+    if args.transport == "otlp":
+        valid = validate_export_profiles(args.out, images["alloy"]) and valid
     if args.validate_only:
         print(json.dumps({"validation_pass": valid}), flush=True)
         raise SystemExit(0 if valid else 1)
     results = []
     failed = not valid
     for index in range(args.runs):
-        experiment = Experiment(args.out, index, images)
+        experiment = Experiment(args.out, index, images, args.transport)
         try:
             summary = experiment.execute()
             results.append(summary)
