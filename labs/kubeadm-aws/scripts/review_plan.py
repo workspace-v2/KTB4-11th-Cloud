@@ -33,7 +33,7 @@ def review(plan, now=None):
             raise ValueError('No plaintext authenticated routing')
         if r['type']=='aws_lb_target_group' and r['name']=='api' and a['preserve_client_ip'] not in (False, 'false'):
             raise ValueError('NLB self-connect protection missing')
-    allowed_types={'aws_ebs_volume','aws_ecr_repository','aws_iam_instance_profile','aws_iam_role','aws_iam_role_policy','aws_iam_role_policy_attachment','aws_instance','aws_internet_gateway','aws_lb','aws_lb_listener','aws_lb_target_group','aws_lb_target_group_attachment','aws_route','aws_route_table','aws_route_table_association','aws_security_group','aws_subnet','aws_volume_attachment','aws_vpc','aws_vpc_security_group_egress_rule','aws_vpc_security_group_ingress_rule'}
+    allowed_types={'aws_ebs_volume','aws_ecr_repository','aws_iam_instance_profile','aws_iam_role','aws_iam_role_policy','aws_iam_role_policy_attachment','aws_instance','aws_internet_gateway','aws_lb','aws_lb_listener','aws_lb_target_group','aws_lb_target_group_attachment','aws_route','aws_route_table','aws_route_table_association','aws_security_group','aws_subnet','aws_volume_attachment','aws_vpc','aws_vpc_security_group_egress_rule','aws_vpc_security_group_ingress_rule','aws_route53_record'}
     if any(r['type'] not in allowed_types for r in changes):
         raise ValueError('Unreviewed resource type')
     lbs={r['name']:r['change']['after'] for r in changes if r['type']=='aws_lb'}
@@ -41,6 +41,10 @@ def review(plan, now=None):
         raise ValueError('Require the reviewed private API/public app load balancers')
     if {r['name'] for r in changes if r['type']=='aws_lb_target_group'}!={'api','app'}:
         raise ValueError('Required target groups missing')
+    for r in changes:
+        if r['type']=='aws_iam_role':
+            a=r['change']['after']; role=r.get('index'); expected=f"arn:aws:iam::{plan['variables']['expected_account_id']['value']}:policy/stockspoon-lab25-{role}-boundary"
+            if role not in ('control','worker','data') or a.get('permissions_boundary')!=expected:raise ValueError('Mandatory per-role node boundary missing')
     variables={k:v['value'] for k,v in plan['variables'].items()}
     expires=datetime.fromisoformat(variables['expires_at'].replace('Z','+00:00'))
     current=now or datetime.now(timezone.utc)

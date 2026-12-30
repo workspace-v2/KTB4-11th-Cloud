@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Called only by disabled-by-default manual CD; raw plans stay in private S3."""
+import argparse
+from datetime import datetime, timezone, timedelta
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from execution_gate import validate_metadata, cleanup_review
+from review_plan import review
+
+
+def command(args, data=None):
+    p=subprocess.run(args,input=data,capture_output=True,timeout=1200)
+    if p.returncode:raise RuntimeError(args[0]+' failed; private logs/credentials are not printed')
+    return p.stdout
+
+
+def aws(service, operation, request):
+    with tempfile.TemporaryDirectory(prefix='stockspoon-request-') as directory:
+        request_path=Path(directory)/'request.json'
+        fd=os.open(request_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as stream:json.dump(request,stream)
+        return json.loads(command(['aws','--region','ap-northeast-2',service,operation,'--cli-input-json','file://'+str(request_path),'--output','json']))
+
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('phase',choices=['plan','execute']);p.add_argument('--operation',choices=['apply','cleanup'],required=True);a=p.parse_args();os.umask(0o077)
+    account=os.environ['LAB_ACCOUNT'];bucket=os.environ['LAB_STATE_BUCKET'];sha=os.environ['GITHUB_SHA'];run=os.environ['GITHUB_RUN_ID'];prefix='stockspoon-lab25'
+    if os.environ.get('GITHUB_REPOSITORY')!='workspace-v2/KTB4-11th-Cloud' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise ValueError('Only the reviewed main repository/ref')
+    if bucket!=f'{prefix}-state-{account}':raise ValueError('Unreviewed backend bucket')
+    if aws('sts','get-caller-identity',{})['Account']!=account:raise ValueError('Wrong account')
+    with tempfile.TemporaryDirectory(prefix='kubeadm-release-') as d:
+        work=Path(d);source=Path(__file__).resolve().parents[1];root=work/'root'
+        shutil.copytree(source,root,ignore=shutil.ignore_patterns('.terraform','*.tfstate*','__pycache__'))
+        raw_manifest=work/'manifest.json';command(['aws','s3','cp',f's3://{bucket}/bootstrap/outputs.json',str(raw_manifest),'--only-show-errors'])
+        manifest=json.loads(raw_manifest.read_text())
+        if manifest['account_id']!=account or manifest['bucket']!=bucket or manifest['domain']!='stockspoon-lab.pattie.cloud':raise ValueError('Bootstrap manifest mismatch')
+        versioning=aws('s3api','get-bucket-versioning',{'Bucket':bucket})
+        if versioning.get('Status')!='Enabled':raise ValueError('Versioned state required')
+        block=aws('s3api','get-public-access-block',{'Bucket':bucket})['PublicAccessBlockConfiguration']
+        if not all(block.get(k) for k in ('BlockPublicAcls','IgnorePublicAcls','BlockPublicPolicy','RestrictPublicBuckets')):raise ValueError('State public-access protection missing')
+        encryption=aws('s3api','get-bucket-encryption',{'Bucket':bucket})['ServerSideEncryptionConfiguration']['Rules']
+        if not any(r['ApplyServerSideEncryptionByDefault']['SSEAlgorithm']=='AES256' for r in encryption):raise ValueError('State encryption drifted')
+        (root/'backend.tf').write_text('terraform {\n backend "s3" {}\n}\n')
+        backend={'bucket':bucket,'key':'kubeadm/terraform.tfstate','region':'ap-northeast-2','encrypt':True,'use_lockfile':True,'allowed_account_ids':[account]}
+        (work/'backend.json').write_text(json.dumps(backend))
+        command(['terraform','-chdir='+str(root),'init','-input=false','-lockfile=readonly','-backend-config='+str(work/'backend.json')])
+        key=f'reviews/{sha}/{run}/{a.operation}'
+        planfile=work/'review.tfplan';metafile=work/'review.json'
+        if a.phase=='plan':
+            inputs={'expected_account_id':account,'ami_id':os.environ['LAB_AMI'],'availability_zones':json.loads(os.environ['LAB_AZS']),'owner':os.environ['LAB_OWNER'],'expires_at':(datetime.now(timezone.utc)+timedelta(hours=24)).isoformat(),'certificate_arn':manifest['certificate_arn'],'hosted_zone_id':manifest['hosted_zone_id'],'client_cidrs':json.loads(os.environ['LAB_CLIENT_CIDRS'])}
+            (work/'inputs.json').write_text(json.dumps(inputs))
+            cmd=['terraform','-chdir='+str(root),'plan','-input=false','-lock-timeout=60s','-var-file='+str(work/'inputs.json'),'-out='+str(planfile)]
+            if a.operation=='cleanup':cmd.append('-destroy')
+            command(cmd)
+            plan=json.loads(command(['terraform','-chdir='+str(root),'show','-json',str(planfile)]))
+            summary=review(plan) if a.operation=='apply' else cleanup_review(plan)
+            metadata={'source_sha':sha,'run_id':run,'operation':a.operation,'sha256':hashlib.sha256(planfile.read_bytes()).hexdigest(),'expires_at':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),'summary':summary}
+            metafile.write_text(json.dumps(metadata))
+            command(['aws','s3','cp',str(planfile),f's3://{bucket}/{key}.tfplan','--sse','AES256','--only-show-errors'])
+            command(['aws','s3','cp',str(metafile),f's3://{bucket}/{key}.json','--sse','AES256','--only-show-errors'])
+            print(json.dumps(summary))
+        else:
+            if os.environ.get('LAB_EXECUTION_ENABLED')!='true' or os.environ.get('LAB_CONFIRM')!=prefix:raise ValueError('Execution disabled or lab confirmation missing')
+            if a.operation=='cleanup' and os.environ.get('LAB_BACKUP_ACK')!='true':raise ValueError('Backup/evidence acknowledgement required')
+            command(['aws','s3','cp',f's3://{bucket}/{key}.tfplan',str(planfile),'--only-show-errors'])
+            command(['aws','s3','cp',f's3://{bucket}/{key}.json',str(metafile),'--only-show-errors'])
+            validate_metadata(json.loads(metafile.read_text()),planfile.read_bytes(),sha,run,a.operation)
+            plan=json.loads(command(['terraform','-chdir='+str(root),'show','-json',str(planfile)]))
+            if a.operation=='apply':review(plan)
+            else:
+                cleanup_review(plan)
+                # Explicit cleanup approval covers lab-only image/temporary-secret removal.
+                for repo in ['backend','market-http']:
+                    name=prefix+'/'+repo
+                    images=aws('ecr','list-images',{'repositoryName':name})['imageIds']
+                    for i in range(0,len(images),100):
+                        result=aws('ecr','batch-delete-image',{'repositoryName':name,'imageIds':images[i:i+100]})
+                        if result.get('failures'):raise RuntimeError('Lab registry cleanup incomplete')
+                aws('ssm','delete-parameters',{'Names':['/'+prefix+'/join/control','/'+prefix+'/join/worker']})
+            command(['terraform','-chdir='+str(root),'apply','-input=false',str(planfile)])
+            print('Approved workload '+a.operation+' finished; bootstrap remains retained')
+
+
+if __name__=='__main__':main()
