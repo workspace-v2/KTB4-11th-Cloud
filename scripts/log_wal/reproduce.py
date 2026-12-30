@@ -50,7 +50,7 @@ loki.write "server" {
         if self.transport == "otlp":
             text = (text.split('loki.write "server" {')[0].replace(
                 "loki.write.server.receiver", "otelcol.receiver.loki.durable.receiver") +
-                (B.ROOT / "monitoring/log-pipeline/persistent-export.alloy").read_text())
+                (B.ROOT / "scripts/log_wal/persistent-export.alloy").read_text())
         config.write_text(text)
         name = self.run_container("ai", self.images["alloy"], [
             "--memory", "512m", "--cpus", "0.5", "--user", "0:0",
@@ -144,7 +144,7 @@ def main():
         "source_sha": B.subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=B.ROOT, text=True).strip(),
         "script_hashes": {str(p.relative_to(B.ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in [Path(__file__).resolve(), B.ROOT / "scripts/log_baseline/run.py",
-                                    B.ROOT / "monitoring/log-pipeline/persistent-export.alloy"]},
+                                    B.ROOT / "scripts/log_wal/persistent-export.alloy"]},
         "images": {name: {"digest": image, "architecture": json.loads(B.docker("image", "inspect", image).stdout)[0]["Architecture"]}
                    for name, image in images.items()},
         "transport": args.transport, "fault": "receiver stopped; collector SIGKILL; same storage",

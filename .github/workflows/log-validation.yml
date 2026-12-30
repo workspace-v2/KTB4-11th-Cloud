@@ -8,7 +8,6 @@ on:
       - "scripts/log_capacity/**"
       - "scripts/log_tuning/**"
       - "scripts/log_wal/**"
-      - "monitoring/log-pipeline/**"
       - "scripts/tests/test_log_*.py"
       - ".github/workflows/log-validation.yml"
   workflow_dispatch:

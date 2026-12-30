@@ -132,7 +132,7 @@ def app_config(source, transport="wal"):
         raise ValueError("unknown log transport")
     return (config.split('loki.write "server" {')[0].replace(
         "loki.write.server.receiver", "otelcol.receiver.loki.durable.receiver") +
-        (ROOT / "monitoring/log-pipeline/persistent-export.alloy").read_text())
+        (ROOT / "scripts/log_wal/persistent-export.alloy").read_text())
 
 
 def event_id(line):
@@ -543,7 +543,7 @@ def main():
                           for p in Path(__file__).parent.glob("*.py")},
         "images": image_details, "runs_requested": args.runs,
         "transport": args.transport,
-        "export_template_sha256": hashlib.sha256((ROOT / "monitoring/log-pipeline/persistent-export.alloy").read_bytes()).hexdigest(),
+        "export_template_sha256": hashlib.sha256((ROOT / "scripts/log_wal/persistent-export.alloy").read_bytes()).hexdigest(),
         "network": {"driver": "bridge", "published_bind": "127.0.0.1",
                     "external_egress_firewall": False, "usage_reporting": False},
         "engine_version": docker("version", "--format", "{{.Server.Version}}").stdout.strip(),

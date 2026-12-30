@@ -22,7 +22,7 @@ marker는 공식 v1 포맷(14바이트, `01`, big-endian segment, IEEE CRC32)으
 
 ## 선택한 후보 경로
 
-Docker discovery/filter → `loki.source.docker` → Loki/OTLP bridge → 라벨/메타데이터 변환 → resource grouping → `otelcol.exporter.otlphttp`의 file-backed sending_queue → Loki native OTLP 수신이다. [공통 export 템플릿](../../monitoring/log-pipeline/persistent-export.alloy)을 실제 ECS/AI 앱 블록 뒤에 조합해 시험한다. 원본 운영 설정과 이미지 버전은 바꾸지 않았다.
+Docker discovery/filter → `loki.source.docker` → Loki/OTLP bridge → 라벨/메타데이터 변환 → resource grouping → `otelcol.exporter.otlphttp`의 file-backed sending_queue → Loki native OTLP 수신이다. [공통 export 템플릿](persistent-export.alloy)을 실제 ECS/AI 앱 블록 뒤에 조합해 시험한다. 원본 운영 설정과 이미지 버전은 바꾸지 않았다.
 
 - `otelcol.storage.file`: 같은 영속 볼륨의 `LOG_QUEUE_DIRECTORY`, `fsync=true`
 - `LOKI_OTLP_URL`: `/otlp`로 끝나는 Loki OTLP base URL. exporter가 `/v1/logs`를 추가한다.
