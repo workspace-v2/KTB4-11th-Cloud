@@ -70,3 +70,9 @@ BE 형식 합성 텍스트 / AI 형식 합성 JSON
 - `source-snapshot/`: 해당 반복 실행의 실제 스크립트 사본. 다른 수정본을 섞어 비교하지 않는다.
 
 초기 준비 실패와 본 실행을 구분해 보관한다. `artifacts/`의 원시 WAL/입력·로그는 자동 Git 등록하지 않는다. 결과 요약과 제출용 스냅샷은 포트폴리오 검증자료에 보관한다. 실행 결과 수치는 실제 산출물과 이슈에 기록하며 운영 수치로 표현하지 않는다.
+
+## PR CI (#15)
+
+Log Pipeline Validation workflow는 고정된 multi-platform 이미지 digest로 원본 validate 4개와 이 Docker 전달 실험 1회를 실행한다. 집계·비교군 선정 회귀도 함께 수행하며 고유 수신 400/400·조회상 중복 0·제외 누출 0·정리 종료 코드 0을 별도 gate로 확인한다. 대량 raw/WAL 대신 제한된 합성 JSON/진단만 7일 artifact로 남긴다.
+
+CI Linux amd64의 짧은 전달 결과와 로컬 arm64의 과부하/한도 비교 수치를 구분한다. 워크플로에는 AWS 자격증명·Terraform apply·배포 단계가 없다.

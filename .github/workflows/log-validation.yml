@@ -1,0 +1,86 @@
+name: Log Pipeline Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/log_baseline/**"
+      - "scripts/log_capacity/**"
+      - "scripts/log_tuning/**"
+      - "scripts/tests/test_log_*.py"
+      - ".github/workflows/log-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: log-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Log accounting and Docker delivery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      AWS_CONFIG_FILE: /dev/null
+      ALLOY_IMAGE: grafana/alloy@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
+      LOKI_IMAGE: grafana/loki@sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193
+      PYTHON_IMAGE: python@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Test accounting and study selection
+        run: python3 -m unittest discover -s scripts/tests -p 'test_log_*.py' -v
+      - name: Check Python syntax
+        run: python3 -m compileall -q scripts/log_baseline scripts/log_capacity scripts/log_tuning
+      - name: Pull immutable multi-platform fixture images
+        run: |
+          docker pull "$ALLOY_IMAGE"
+          docker tag "$ALLOY_IMAGE" grafana/alloy:v1.20.1
+          docker pull "$LOKI_IMAGE"
+          docker tag "$LOKI_IMAGE" grafana/loki:3.7.8
+          docker pull "$PYTHON_IMAGE"
+          docker tag "$PYTHON_IMAGE" python:3.14-alpine
+      - name: Validate original configs and exercise delivery once
+        run: python3 scripts/log_baseline/run.py --out docs/experiments/log-baseline/artifacts/ci --runs 1
+      - name: Require complete delivery and cleanup evidence
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('docs/experiments/log-baseline/artifacts/ci')
+          validation = json.loads((root / 'validation/summary.json').read_text())
+          assert len(validation) == 4 and all(x['returncode'] == 0 for x in validation)
+          results = json.loads((root / 'results.json').read_text())
+          assert len(results) == 1
+          result = results[0]
+          assert result['pass'] and result['expected_unique'] == result['received_unique'] == 400
+          assert result['duplicate_rows'] == 0 and result['excluded_generated'] == 80
+          assert not result['excluded_leaks']
+          cleanup = json.loads((root / result['run_id'] / 'cleanup.json').read_text())
+          assert cleanup and all(x['returncode'] == 0 for x in cleanup)
+          print('Original config validation 4/4; unique delivery 400/400; duplicates 0; cleanup passed')
+          PY
+      - name: Upload bounded synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: log-baseline-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            docs/experiments/log-baseline/artifacts/ci/manifest.json
+            docs/experiments/log-baseline/artifacts/ci/results.json
+            docs/experiments/log-baseline/artifacts/ci/validation/*
+            docs/experiments/log-baseline/artifacts/ci/ss-log12-*/*.json
+            docs/experiments/log-baseline/artifacts/ci/ss-log12-*/*.log
