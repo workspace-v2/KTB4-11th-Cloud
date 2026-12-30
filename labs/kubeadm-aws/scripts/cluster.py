@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run inside an approved new lab guest. Never executes remote AWS calls or reset."""
 import argparse
+from datetime import datetime, timezone, timedelta
 import hashlib
 import ipaddress
 import json
@@ -64,7 +65,7 @@ def write_private(path, text):
 def init_configuration(name, ip, ep, token, key):
     endpoint(ep)
     return [
-        {'apiVersion': 'kubeadm.k8s.io/v1beta4', 'kind': 'InitConfiguration', 'nodeRegistration': registration(name, ip), 'localAPIEndpoint': {'advertiseAddress': ip, 'bindPort': 6443}, 'certificateKey': key, 'bootstrapTokens': [{'token': token, 'ttl': '30m'}]},
+        {'apiVersion': 'kubeadm.k8s.io/v1beta4', 'kind': 'InitConfiguration', 'nodeRegistration': registration(name, ip), 'localAPIEndpoint': {'advertiseAddress': ip, 'bindPort': 6443}, 'certificateKey': key, 'bootstrapTokens': [{'token': token, 'ttl': '25m'}]},
         {'apiVersion': 'kubeadm.k8s.io/v1beta4', 'kind': 'ClusterConfiguration', 'kubernetesVersion': VERSION, 'clusterName': 'stockspoon-lab', 'controlPlaneEndpoint': ep, 'apiServer': {'certSANs': [ep.rsplit(':', 1)[0]]}, 'networking': {'podSubnet': '10.244.0.0/16', 'serviceSubnet': '10.96.0.0/12'}},
         {'apiVersion': 'kubelet.config.k8s.io/v1beta1', 'kind': 'KubeletConfiguration', 'cgroupDriver': 'systemd'}]
 
@@ -101,7 +102,7 @@ def main():
         # OpenSSL extracts only the public CA key to derive the discovery pin.
         pub = execute(['openssl', 'x509', '-pubkey', '-in', '/etc/kubernetes/pki/ca.crt'])
         der = subprocess.run(['openssl', 'pkey', '-pubin', '-outform', 'DER'], input=pub.encode(), capture_output=True, check=True).stdout
-        bundle = {'endpoint': ep, 'token': token, 'ca_hash': 'sha256:'+hashlib.sha256(der).hexdigest(), 'certificate_key': key}
+        bundle = {'expires_at': (datetime.now(timezone.utc)+timedelta(minutes=25)).isoformat(), 'endpoint': ep, 'token': token, 'ca_hash': 'sha256:'+hashlib.sha256(der).hexdigest(), 'certificate_key': key}
         write_private(args.bundle, json.dumps(bundle))
         write_private(Path(str(args.bundle)+'.worker'), json.dumps({k:v for k,v in bundle.items() if k != 'certificate_key'}))
         with urllib.request.urlopen(FLANNEL_URL, timeout=60) as response:

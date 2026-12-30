@@ -7,29 +7,25 @@ locals {
     file("${path.module}/scripts/prepare-node.sh"),
     "install -d -m 0755 /usr/local/lib/stockspoon-lab",
     "printf '%s' '${filebase64("${path.module}/scripts/cluster.py")}' | base64 -d > /usr/local/lib/stockspoon-lab/cluster.py",
-    "chmod 0755 /usr/local/lib/stockspoon-lab/cluster.py"
+    "chmod 0755 /usr/local/lib/stockspoon-lab/cluster.py",
+    "printf '%s' '${filebase64("${path.module}/scripts/join_secrets.py")}' | base64 -d > /usr/local/lib/stockspoon-lab/join_secrets.py"
   ]) }
 }
 resource "aws_iam_role" "node" {
-  name               = "${var.name_prefix}-node"
-  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "ec2.amazonaws.com" } }] })
+  for_each             = toset(["control", "worker", "data"])
+  name                 = "${var.name_prefix}-node-${each.key}"
+  permissions_boundary = "arn:aws:iam::${var.expected_account_id}:policy/${var.name_prefix}-${each.key}-boundary"
+  assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "ec2.amazonaws.com" } }] })
 }
-resource "aws_iam_role_policy_attachment" "ssm" {
-  role       = aws_iam_role.node.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-resource "aws_iam_role_policy" "registry" {
-  name = "${var.name_prefix}-registry-pull"
-  role = aws_iam_role.node.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Action = ["ecr:GetAuthorizationToken"], Resource = "*" },
-    { Effect = "Allow", Action = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], Resource = [for r in aws_ecr_repository.lab : r.arn] },
-    { Effect = "Deny", Action = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"], Resource = "*" }
-  ] })
+resource "aws_iam_role_policy_attachment" "node" {
+  for_each   = aws_iam_role.node
+  role       = each.value.name
+  policy_arn = "arn:aws:iam::${var.expected_account_id}:policy/${var.name_prefix}-${each.key}-boundary"
 }
 resource "aws_iam_instance_profile" "node" {
-  name = "${var.name_prefix}-node"
-  role = aws_iam_role.node.name
+  for_each = aws_iam_role.node
+  name     = "${var.name_prefix}-node-${each.key}"
+  role     = each.value.name
 }
 resource "aws_ecr_repository" "lab" {
   for_each             = toset(["backend", "market-http"])
@@ -47,13 +43,13 @@ resource "aws_instance" "node" {
   subnet_id                   = aws_subnet.lab[each.value.az].id
   associate_public_ip_address = true
   vpc_security_group_ids      = [aws_security_group.role[each.value.role].id]
-  iam_instance_profile        = aws_iam_instance_profile.node.name
+  iam_instance_profile        = aws_iam_instance_profile.node[each.value.role].name
   user_data_replace_on_change = true
-  user_data                   = local.bootstrap[each.key]
+  user_data_base64            = base64gzip(local.bootstrap[each.key])
   lifecycle {
     precondition {
-      condition     = length(local.bootstrap[each.key]) < 16384
-      error_message = "EC2 raw user-data exceeds 16KiB; do not silently truncate bootstrap."
+      condition     = length(base64gzip(local.bootstrap[each.key])) <= 21844
+      error_message = "EC2 compressed user-data exceeds 16KiB; do not silently truncate bootstrap."
     }
   }
   metadata_options {
@@ -69,7 +65,7 @@ resource "aws_instance" "node" {
     tags                  = local.tags
   }
   tags       = { Name = "${var.name_prefix}-${each.key}", KubeRole = each.value.role }
-  depends_on = [aws_route.outbound, aws_route_table_association.lab, aws_iam_role_policy_attachment.ssm, aws_iam_role_policy.registry]
+  depends_on = [aws_route.outbound, aws_route_table_association.lab, aws_iam_role_policy_attachment.node]
 }
 resource "aws_ebs_volume" "data" {
   availability_zone = var.availability_zones[0]

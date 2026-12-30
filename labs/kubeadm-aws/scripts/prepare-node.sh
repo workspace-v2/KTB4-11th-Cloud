@@ -19,7 +19,7 @@ printf '{"role":"%s","name":"%s"}\n' "$LAB_ROLE" "$LAB_NODE_NAME" > /etc/stocksp
 chmod 0600 /etc/stockspoon-lab/identity.json
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
-apt-get -o DPkg::Lock::Timeout=180 install -y ca-certificates curl gpg conntrack socat
+apt-get -o DPkg::Lock::Timeout=180 install -y ca-certificates curl gpg conntrack socat awscli
 # The pinned Ubuntu AMI must already include its SSM agent.
 if systemctl list-unit-files snap.amazon-ssm-agent.amazon-ssm-agent.service --no-legend | grep -q snap.amazon; then
   systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service
