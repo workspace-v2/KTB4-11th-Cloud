@@ -1,0 +1,84 @@
+name: Kubeadm Lab Validation and Read-only Plan
+on:
+  pull_request:
+    branches: [main]
+    paths: ["labs/kubeadm-aws/**", ".github/workflows/kubeadm-lab.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - name: Validate isolated root without AWS credentials
+        run: |
+          terraform -chdir=labs/kubeadm-aws fmt -check -recursive
+          terraform -chdir=labs/kubeadm-aws init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=labs/kubeadm-aws validate
+          terraform -chdir=labs/kubeadm-aws test -no-color
+          bash -n labs/kubeadm-aws/scripts/prepare-node.sh
+          python3 -m unittest discover -s labs/kubeadm-aws/tests -p 'test_*.py' -v
+  read-only-plan:
+    if: github.event_name == 'workflow_dispatch'
+    needs: offline
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: stockspoon-kubeadm-lab-plan
+      cancel-in-progress: false
+    env:
+      LAB_PLAN_ROLE: ${{ vars.AWS_KUBEADM_LAB_PLAN_ROLE_ARN }}
+      LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+      LAB_AMI: ${{ vars.AWS_KUBEADM_LAB_AMI_ID }}
+      LAB_AZS: ${{ vars.AWS_KUBEADM_LAB_AZS }}
+      LAB_OWNER: ${{ vars.AWS_KUBEADM_LAB_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Require explicit dedicated role and immutable inputs
+        run: |
+          python3 - <<'PY'
+          import os,json,re
+          for name in ['LAB_PLAN_ROLE','LAB_ACCOUNT','LAB_AMI','LAB_AZS','LAB_OWNER']:
+              if not os.environ.get(name):raise SystemExit('Missing required lab variable: '+name)
+          if not re.fullmatch(r'\d{12}',os.environ['LAB_ACCOUNT']):raise SystemExit('Invalid lab account')
+          if os.environ['LAB_PLAN_ROLE'].split(':')[4] != os.environ['LAB_ACCOUNT']:raise SystemExit('Role account mismatch')
+          zones=json.loads(os.environ['LAB_AZS'])
+          if len(set(zones))!=3:raise SystemExit('Exactly three distinct AZs required')
+          PY
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ env.LAB_PLAN_ROLE }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - name: Compute private creation plan and publish only reviewed summary
+        run: |
+          set -euo pipefail
+          umask 077
+          review_dir=$(mktemp -d "$RUNNER_TEMP/kubeadm-plan.XXXXXX")
+          trap 'rm -rf "$review_dir"' EXIT
+          export LAB_INPUT_FILE="$review_dir/inputs.json"
+          python3 - <<'PY'
+          import os,json,datetime
+          data={'expected_account_id':os.environ['LAB_ACCOUNT'],'ami_id':os.environ['LAB_AMI'],
+                'availability_zones':json.loads(os.environ['LAB_AZS']),'owner':os.environ['LAB_OWNER'],
+                'expires_at':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=24)).isoformat()}
+          with open(os.environ['LAB_INPUT_FILE'],'w') as f:json.dump(data,f)
+          PY
+          test ! -f labs/kubeadm-aws/terraform.tfstate
+          terraform -chdir=labs/kubeadm-aws init -backend=false -input=false -lockfile=readonly > "$review_dir/init.log" 2>&1
+          terraform -chdir=labs/kubeadm-aws plan -input=false -no-color -var-file="$LAB_INPUT_FILE" -out="$review_dir/create.tfplan" > "$review_dir/plan.log" 2>&1
+          terraform -chdir=labs/kubeadm-aws show -json "$review_dir/create.tfplan" > "$review_dir/plan.json"
+          python3 labs/kubeadm-aws/scripts/review_plan.py "$review_dir/plan.json" > "$review_dir/summary.json"
+          cat "$review_dir/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          # Raw plan, account inputs, user-data and credentials are never uploaded.
