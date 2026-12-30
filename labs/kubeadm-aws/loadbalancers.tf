@@ -87,3 +87,15 @@ output "node_private_ips" { value = { for name, node in aws_instance.node : name
 output "api_endpoint" { value = "${aws_lb.api.dns_name}:6443" }
 output "registry_urls" { value = { for name, repo in aws_ecr_repository.lab : name => repo.repository_url } }
 output "authenticated_app_routing_enabled" { value = var.certificate_arn != null && length(var.client_cidrs) > 0 }
+resource "aws_route53_record" "app" {
+  count           = var.certificate_arn != null && var.hosted_zone_id != null ? 1 : 0
+  zone_id         = var.hosted_zone_id
+  name            = "stockspoon-lab.pattie.cloud"
+  type            = "A"
+  allow_overwrite = false
+  alias {
+    name                   = aws_lb.app.dns_name
+    zone_id                = aws_lb.app.zone_id
+    evaluate_target_health = true
+  }
+}

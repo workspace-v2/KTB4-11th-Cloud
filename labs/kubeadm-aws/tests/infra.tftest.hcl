@@ -75,3 +75,15 @@ run "reject_wrong_certificate_account" {
   variables { certificate_arn = "arn:aws:acm:ap-northeast-2:999999999999:certificate/01234567-abcd-1234-abcd-0123456789ab" }
   expect_failures = [aws_lb_listener.https]
 }
+run "tls_alias_only_for_reviewed_domain" {
+  command = plan
+  variables {
+    hosted_zone_id  = "ZTESTONLY"
+    client_cidrs    = ["198.51.100.7/32"]
+    certificate_arn = "arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  }
+  assert {
+    condition     = length(aws_lb_listener.https) == 1 && length(aws_route53_record.app) == 1 && aws_route53_record.app[0].name == "stockspoon-lab.pattie.cloud" && !aws_route53_record.app[0].allow_overwrite
+    error_message = "Only the dedicated TLS alias is prepared; no overwrite or HTTP fallback."
+  }
+}

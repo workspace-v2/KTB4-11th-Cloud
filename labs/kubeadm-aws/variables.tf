@@ -74,3 +74,8 @@ locals {
     { data = { role = "data", az = var.availability_zones[0], type = "t4g.large", disk = 20 } }
   )
 }
+variable "hosted_zone_id" {
+  type     = string
+  default  = null
+  nullable = true
+}
