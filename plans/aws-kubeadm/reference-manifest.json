@@ -1,0 +1,26 @@
+[
+  {
+    "repository": "workspace-v2/k8s-pilot",
+    "path": "lab/README.md",
+    "blob_sha": "ff7752bbf70ef9f056fa447f1ffb512c4fc214c1",
+    "url": "https://github.com/workspace-v2/k8s-pilot/blob/main/lab/README.md"
+  },
+  {
+    "repository": "workspace-v2/terraform",
+    "path": "k8s-pilot/main.tf",
+    "blob_sha": "352ebfc2dba3232557a6d5e5c1131aa57ecc160e",
+    "url": "https://github.com/workspace-v2/terraform/blob/main/k8s-pilot/main.tf"
+  },
+  {
+    "repository": "workspace-v2/terraform",
+    "path": "k8s-pilot/scripts/node-base.sh",
+    "blob_sha": "e8a76f1b66f328593a8ac379237e6a978897ad1e",
+    "url": "https://github.com/workspace-v2/terraform/blob/main/k8s-pilot/scripts/node-base.sh"
+  },
+  {
+    "repository": "workspace-v2/community-service",
+    "path": ".github/workflows/update-gitops.yml",
+    "blob_sha": "716588e3b32dc69e102431289040d4ad7634ee30",
+    "url": "https://github.com/workspace-v2/community-service/blob/main/.github/workflows/update-gitops.yml"
+  }
+]

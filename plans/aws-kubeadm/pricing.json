@@ -1,0 +1,909 @@
+{
+  "compute": {
+    "queried_at": "2026-12-30T11:40:48.958013+00:00",
+    "products": [
+      {
+        "product": {
+          "productFamily": "Compute Instance",
+          "attributes": {
+            "enhancedNetworkingSupported": "No",
+            "intelTurboAvailable": "No",
+            "memory": "4 GiB",
+            "dedicatedEbsThroughput": "Up to 2085 Mbps",
+            "vcpu": "2",
+            "classicnetworkingsupport": "false",
+            "capacitystatus": "Used",
+            "locationType": "AWS Region",
+            "storage": "EBS only",
+            "instanceFamily": "General purpose",
+            "operatingSystem": "Linux",
+            "intelAvx2Available": "No",
+            "instanceFamilyCategory": "General Purpose",
+            "regionCode": "ap-northeast-2",
+            "physicalProcessor": "AWS Graviton2 Processor",
+            "clockSpeed": "2.5 GHz",
+            "ecu": "NA",
+            "networkPerformance": "Up to 5 Gigabit",
+            "servicename": "Amazon Elastic Compute Cloud",
+            "gpuMemory": "NA",
+            "dedicatedEbsThroughputDescription": "347 Mbps",
+            "vpcnetworkingsupport": "true",
+            "instanceType": "t4g.medium",
+            "tenancy": "Shared",
+            "usagetype": "APN2-BoxUsage:t4g.medium",
+            "normalizationSizeFactor": "2",
+            "intelAvxAvailable": "No",
+            "servicecode": "AmazonEC2",
+            "licenseModel": "No License required",
+            "currentGeneration": "Yes",
+            "preInstalledSw": "NA",
+            "location": "Asia Pacific (Seoul)",
+            "processorArchitecture": "64-bit",
+            "marketoption": "OnDemand",
+            "operation": "RunInstances",
+            "availabilityzone": "NA"
+          },
+          "sku": "445XHR7HD5M549M9"
+        },
+        "terms": {
+          "OnDemand": {
+            "445XHR7HD5M549M9.JRTCKXETXF": {
+              "priceDimensions": {
+                "445XHR7HD5M549M9.JRTCKXETXF.6YS6EN2CT7": {
+                  "unit": "Hrs",
+                  "endRange": "Inf",
+                  "description": "$0.0416 per On Demand Linux t4g.medium Instance Hour",
+                  "appliesTo": [],
+                  "rateCode": "445XHR7HD5M549M9.JRTCKXETXF.6YS6EN2CT7",
+                  "beginRange": "0",
+                  "pricePerUnit": {
+                    "USD": "0.0416000000"
+                  }
+                }
+              },
+              "sku": "445XHR7HD5M549M9",
+              "effectiveDate": "2026-12-01T00:00:00Z",
+              "offerTermCode": "JRTCKXETXF",
+              "termAttributes": {}
+            }
+          }
+        },
+        "publicationDate": "2026-12-29T17:54:56Z",
+        "version": "20261229175456"
+      },
+      {
+        "product": {
+          "productFamily": "Compute Instance",
+          "attributes": {
+            "enhancedNetworkingSupported": "No",
+            "intelTurboAvailable": "No",
+            "memory": "8 GiB",
+            "dedicatedEbsThroughput": "Up to 2780 Mbps",
+            "vcpu": "2",
+            "classicnetworkingsupport": "false",
+            "capacitystatus": "Used",
+            "locationType": "AWS Region",
+            "storage": "EBS only",
+            "instanceFamily": "General purpose",
+            "operatingSystem": "Linux",
+            "intelAvx2Available": "No",
+            "instanceFamilyCategory": "General Purpose",
+            "regionCode": "ap-northeast-2",
+            "physicalProcessor": "AWS Graviton2 Processor",
+            "clockSpeed": "2.5 GHz",
+            "ecu": "NA",
+            "networkPerformance": "Up to 5 Gigabit",
+            "servicename": "Amazon Elastic Compute Cloud",
+            "gpuMemory": "NA",
+            "dedicatedEbsThroughputDescription": "695 Mbps",
+            "vpcnetworkingsupport": "true",
+            "instanceType": "t4g.large",
+            "tenancy": "Shared",
+            "usagetype": "APN2-BoxUsage:t4g.large",
+            "normalizationSizeFactor": "4",
+            "intelAvxAvailable": "No",
+            "servicecode": "AmazonEC2",
+            "licenseModel": "No License required",
+            "currentGeneration": "Yes",
+            "preInstalledSw": "NA",
+            "location": "Asia Pacific (Seoul)",
+            "processorArchitecture": "64-bit",
+            "marketoption": "OnDemand",
+            "operation": "RunInstances",
+            "availabilityzone": "NA"
+          },
+          "sku": "GU562Z42RJY96AYF"
+        },
+        "terms": {
+          "OnDemand": {
+            "GU562Z42RJY96AYF.JRTCKXETXF": {
+              "priceDimensions": {
+                "GU562Z42RJY96AYF.JRTCKXETXF.6YS6EN2CT7": {
+                  "unit": "Hrs",
+                  "endRange": "Inf",
+                  "description": "$0.0832 per On Demand Linux t4g.large Instance Hour",
+                  "appliesTo": [],
+                  "rateCode": "GU562Z42RJY96AYF.JRTCKXETXF.6YS6EN2CT7",
+                  "beginRange": "0",
+                  "pricePerUnit": {
+                    "USD": "0.0832000000"
+                  }
+                }
+              },
+              "sku": "GU562Z42RJY96AYF",
+              "effectiveDate": "2026-12-01T00:00:00Z",
+              "offerTermCode": "JRTCKXETXF",
+              "termAttributes": {}
+            }
+          }
+        },
+        "publicationDate": "2026-12-29T17:54:56Z",
+        "version": "20261229175456"
+      },
+      {
+        "product": {
+          "productFamily": "Compute Instance",
+          "attributes": {
+            "enhancedNetworkingSupported": "No",
+            "intelTurboAvailable": "No",
+            "memory": "16 GiB",
+            "dedicatedEbsThroughput": "Up to 2780 Mbps",
+            "vcpu": "4",
+            "classicnetworkingsupport": "false",
+            "capacitystatus": "Used",
+            "locationType": "AWS Region",
+            "storage": "EBS only",
+            "instanceFamily": "General purpose",
+            "operatingSystem": "Linux",
+            "intelAvx2Available": "No",
+            "instanceFamilyCategory": "General Purpose",
+            "regionCode": "ap-northeast-2",
+            "physicalProcessor": "AWS Graviton2 Processor",
+            "clockSpeed": "2.5 GHz",
+            "ecu": "NA",
+            "networkPerformance": "Up to 5 Gigabit",
+            "servicename": "Amazon Elastic Compute Cloud",
+            "gpuMemory": "NA",
+            "dedicatedEbsThroughputDescription": "695 Mbps",
+            "vpcnetworkingsupport": "true",
+            "instanceType": "t4g.xlarge",
+            "tenancy": "Shared",
+            "usagetype": "APN2-BoxUsage:t4g.xlarge",
+            "normalizationSizeFactor": "8",
+            "intelAvxAvailable": "No",
+            "servicecode": "AmazonEC2",
+            "licenseModel": "No License required",
+            "currentGeneration": "Yes",
+            "preInstalledSw": "NA",
+            "location": "Asia Pacific (Seoul)",
+            "processorArchitecture": "64-bit",
+            "marketoption": "OnDemand",
+            "operation": "RunInstances",
+            "availabilityzone": "NA"
+          },
+          "sku": "2ZKDT5TXAX5VK8CY"
+        },
+        "terms": {
+          "OnDemand": {
+            "2ZKDT5TXAX5VK8CY.JRTCKXETXF": {
+              "priceDimensions": {
+                "2ZKDT5TXAX5VK8CY.JRTCKXETXF.6YS6EN2CT7": {
+                  "unit": "Hrs",
+                  "endRange": "Inf",
+                  "description": "$0.1664 per On Demand Linux t4g.xlarge Instance Hour",
+                  "appliesTo": [],
+                  "rateCode": "2ZKDT5TXAX5VK8CY.JRTCKXETXF.6YS6EN2CT7",
+                  "beginRange": "0",
+                  "pricePerUnit": {
+                    "USD": "0.1664000000"
+                  }
+                }
+              },
+              "sku": "2ZKDT5TXAX5VK8CY",
+              "effectiveDate": "2026-12-01T00:00:00Z",
+              "offerTermCode": "JRTCKXETXF",
+              "termAttributes": {}
+            }
+          }
+        },
+        "publicationDate": "2026-12-29T17:54:56Z",
+        "version": "20261229175456"
+      },
+      {
+        "product": {
+          "productFamily": "Compute Instance",
+          "attributes": {
+            "enhancedNetworkingSupported": "No",
+            "intelTurboAvailable": "Yes",
+            "memory": "4 GiB",
+            "dedicatedEbsThroughput": "Up to 2085 Mbps",
+            "vcpu": "2",
+            "classicnetworkingsupport": "false",
+            "capacitystatus": "Used",
+            "locationType": "AWS Region",
+            "storage": "EBS only",
+            "instanceFamily": "General purpose",
+            "operatingSystem": "Linux",
+            "intelAvx2Available": "Yes",
+            "instanceFamilyCategory": "General Purpose",
+            "regionCode": "ap-northeast-2",
+            "physicalProcessor": "Intel Skylake E5 2686 v5",
+            "clockSpeed": "3.1 GHz",
+            "ecu": "NA",
+            "networkPerformance": "Up to 5 Gigabit",
+            "servicename": "Amazon Elastic Compute Cloud",
+            "gpuMemory": "NA",
+            "dedicatedEbsThroughputDescription": "347 Mbps",
+            "vpcnetworkingsupport": "true",
+            "instanceType": "t3.medium",
+            "tenancy": "Shared",
+            "usagetype": "APN2-BoxUsage:t3.medium",
+            "normalizationSizeFactor": "2",
+            "intelAvxAvailable": "Yes",
+            "processorFeatures": "AVX; AVX2; Intel AVX; Intel AVX2; Intel AVX512; Intel Turbo",
+            "servicecode": "AmazonEC2",
+            "licenseModel": "No License required",
+            "currentGeneration": "Yes",
+            "preInstalledSw": "NA",
+            "location": "Asia Pacific (Seoul)",
+            "processorArchitecture": "64-bit",
+            "marketoption": "OnDemand",
+            "operation": "RunInstances",
+            "availabilityzone": "NA"
+          },
+          "sku": "G5CAZXC4M5ENHEZN"
+        },
+        "terms": {
+          "OnDemand": {
+            "G5CAZXC4M5ENHEZN.JRTCKXETXF": {
+              "priceDimensions": {
+                "G5CAZXC4M5ENHEZN.JRTCKXETXF.6YS6EN2CT7": {
+                  "unit": "Hrs",
+                  "endRange": "Inf",
+                  "description": "$0.052 per On Demand Linux t3.medium Instance Hour",
+                  "appliesTo": [],
+                  "rateCode": "G5CAZXC4M5ENHEZN.JRTCKXETXF.6YS6EN2CT7",
+                  "beginRange": "0",
+                  "pricePerUnit": {
+                    "USD": "0.0520000000"
+                  }
+                }
+              },
+              "sku": "G5CAZXC4M5ENHEZN",
+              "effectiveDate": "2026-12-01T00:00:00Z",
+              "offerTermCode": "JRTCKXETXF",
+              "termAttributes": {}
+            }
+          }
+        },
+        "publicationDate": "2026-12-29T17:54:56Z",
+        "version": "20261229175456"
+      },
+      {
+        "product": {
+          "productFamily": "Compute Instance",
+          "attributes": {
+            "enhancedNetworkingSupported": "No",
+            "intelTurboAvailable": "Yes",
+            "memory": "8 GiB",
+            "dedicatedEbsThroughput": "Up to 2780 Mbps",
+            "vcpu": "2",
+            "classicnetworkingsupport": "false",
+            "capacitystatus": "Used",
+            "locationType": "AWS Region",
+            "storage": "EBS only",
+            "instanceFamily": "General purpose",
+            "operatingSystem": "Linux",
+            "intelAvx2Available": "Yes",
+            "instanceFamilyCategory": "General Purpose",
+            "regionCode": "ap-northeast-2",
+            "physicalProcessor": "Intel Skylake E5 2686 v5",
+            "clockSpeed": "3.1 GHz",
+            "ecu": "NA",
+            "networkPerformance": "Up to 5 Gigabit",
+            "servicename": "Amazon Elastic Compute Cloud",
+            "gpuMemory": "NA",
+            "dedicatedEbsThroughputDescription": "695 Mbps",
+            "vpcnetworkingsupport": "true",
+            "instanceType": "t3.large",
+            "tenancy": "Shared",
+            "usagetype": "APN2-BoxUsage:t3.large",
+            "normalizationSizeFactor": "4",
+            "intelAvxAvailable": "Yes",
+            "processorFeatures": "AVX; AVX2; Intel AVX; Intel AVX2; Intel AVX512; Intel Turbo",
+            "servicecode": "AmazonEC2",
+            "licenseModel": "No License required",
+            "currentGeneration": "Yes",
+            "preInstalledSw": "NA",
+            "location": "Asia Pacific (Seoul)",
+            "processorArchitecture": "64-bit",
+            "marketoption": "OnDemand",
+            "operation": "RunInstances",
+            "availabilityzone": "NA"
+          },
+          "sku": "822X28N5YHCZG5KZ"
+        },
+        "terms": {
+          "OnDemand": {
+            "822X28N5YHCZG5KZ.JRTCKXETXF": {
+              "priceDimensions": {
+                "822X28N5YHCZG5KZ.JRTCKXETXF.6YS6EN2CT7": {
+                  "unit": "Hrs",
+                  "endRange": "Inf",
+                  "description": "$0.104 per On Demand Linux t3.large Instance Hour",
+                  "appliesTo": [],
+                  "rateCode": "822X28N5YHCZG5KZ.JRTCKXETXF.6YS6EN2CT7",
+                  "beginRange": "0",
+                  "pricePerUnit": {
+                    "USD": "0.1040000000"
+                  }
+                }
+              },
+              "sku": "822X28N5YHCZG5KZ",
+              "effectiveDate": "2026-12-01T00:00:00Z",
+              "offerTermCode": "JRTCKXETXF",
+              "termAttributes": {}
+            }
+          }
+        },
+        "publicationDate": "2026-12-29T17:54:56Z",
+        "version": "20261229175456"
+      }
+    ]
+  },
+  "other": {
+    "queried_at": "2026-12-30T11:41:28.412632+00:00",
+    "results": [
+      {
+        "label": "gp3",
+        "products": [
+          {
+            "product": {
+              "productFamily": "Storage",
+              "attributes": {
+                "maxThroughputvolume": "2000 MiB/s",
+                "volumeType": "General Purpose",
+                "maxIopsvolume": "80000",
+                "usagetype": "APN2-EBS:VolumeUsage.gp3",
+                "locationType": "AWS Region",
+                "maxVolumeSize": "64 TiB",
+                "storageMedia": "SSD-backed",
+                "ebsAzConfiguration": "single-az",
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AmazonEC2",
+                "volumeApiName": "gp3",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Amazon Elastic Compute Cloud",
+                "operation": "",
+                "group": "EBS Storage"
+              },
+              "sku": "MTK7D9SGKGYR3JD6"
+            },
+            "terms": {
+              "OnDemand": {
+                "MTK7D9SGKGYR3JD6.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "MTK7D9SGKGYR3JD6.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "GB-Mo",
+                      "endRange": "Inf",
+                      "description": "$0.0912 per GB-month of General Purpose (gp3) provisioned storage - Asia Pacific (Seoul)",
+                      "appliesTo": [],
+                      "rateCode": "MTK7D9SGKGYR3JD6.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0912000000"
+                      }
+                    }
+                  },
+                  "sku": "MTK7D9SGKGYR3JD6",
+                  "effectiveDate": "2026-12-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-29T17:54:56Z"
+          }
+        ]
+      },
+      {
+        "label": "nlb",
+        "products": [
+          {
+            "product": {
+              "productFamily": "Load Balancer-Network",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "LoadBalancer hourly usage by Network Load Balancer",
+                "usagetype": "APN2-LoadBalancerUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Network",
+                "group": "ELB:Balancing"
+              },
+              "sku": "FTU9EQE348PCR5Y2"
+            },
+            "terms": {
+              "OnDemand": {
+                "FTU9EQE348PCR5Y2.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "FTU9EQE348PCR5Y2.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.0225 per Network LoadBalancer-hour (or partial hour)",
+                      "appliesTo": [],
+                      "rateCode": "FTU9EQE348PCR5Y2.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0225000000"
+                      }
+                    }
+                  },
+                  "sku": "FTU9EQE348PCR5Y2",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Network",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "TSM hourly usage by Network Load Balancer",
+                "usagetype": "APN2-TS-LoadBalancerUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Network",
+                "group": "ELB:Balancing"
+              },
+              "sku": "UW5YRG6B6Q5652D2"
+            },
+            "terms": {
+              "OnDemand": {
+                "UW5YRG6B6Q5652D2.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "UW5YRG6B6Q5652D2.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.005 per associated Network load balancer Trust Store unit-hour",
+                      "appliesTo": [],
+                      "rateCode": "UW5YRG6B6Q5652D2.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0050000000"
+                      }
+                    }
+                  },
+                  "sku": "UW5YRG6B6Q5652D2",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Network",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "Used Network Load Balancer capacity units-hr",
+                "usagetype": "APN2-LCUUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Network",
+                "group": "ELB:Balancing"
+              },
+              "sku": "W2KCCPTV7TC5BGW9"
+            },
+            "terms": {
+              "OnDemand": {
+                "W2KCCPTV7TC5BGW9.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "W2KCCPTV7TC5BGW9.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "LCU-Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.006 per used Network load balancer capacity unit-hour (or partial hour)",
+                      "appliesTo": [],
+                      "rateCode": "W2KCCPTV7TC5BGW9.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0060000000"
+                      }
+                    }
+                  },
+                  "sku": "W2KCCPTV7TC5BGW9",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          }
+        ]
+      },
+      {
+        "label": "alb",
+        "products": [
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "TS hourly usage by Application Load Balancer",
+                "usagetype": "APN2-TS-LoadBalancerUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "4QF2EXHD6XTAB4MT"
+            },
+            "terms": {
+              "OnDemand": {
+                "4QF2EXHD6XTAB4MT.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "4QF2EXHD6XTAB4MT.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.005 per associated Application load balancer Trust Store unit-hour ",
+                      "appliesTo": [],
+                      "rateCode": "4QF2EXHD6XTAB4MT.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0050000000"
+                      }
+                    }
+                  },
+                  "sku": "4QF2EXHD6XTAB4MT",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "Used Application Load Balancer capacity units-hr",
+                "usagetype": "APN2-LCUUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "CX4ZBV2SE6F5HJV3"
+            },
+            "terms": {
+              "OnDemand": {
+                "CX4ZBV2SE6F5HJV3.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "CX4ZBV2SE6F5HJV3.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "LCU-Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.008 per used Application load balancer capacity unit-hour (or partial hour)",
+                      "appliesTo": [],
+                      "rateCode": "CX4ZBV2SE6F5HJV3.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0080000000"
+                      }
+                    }
+                  },
+                  "sku": "CX4ZBV2SE6F5HJV3",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "LoadBalancer hourly usage by Application Load Balancer on Outposts",
+                "usagetype": "APN2-Outposts-LoadBalancerUsage",
+                "locationType": "AWS Outposts",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "PYNQPJWKDZCTEGWA"
+            },
+            "terms": {
+              "OnDemand": {
+                "PYNQPJWKDZCTEGWA.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "PYNQPJWKDZCTEGWA.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.0225 per Hrs for Outposts-LoadBalancerUsage:LoadBalancing:Application in Asia Pacific (Seoul)",
+                      "appliesTo": [],
+                      "rateCode": "PYNQPJWKDZCTEGWA.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0225000000"
+                      }
+                    }
+                  },
+                  "sku": "PYNQPJWKDZCTEGWA",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "Reserved Application Load Balancer capacity units-hr",
+                "usagetype": "APN2-ReservedLCUUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "TEDRFUHD2QUVQG6R"
+            },
+            "terms": {
+              "OnDemand": {
+                "TEDRFUHD2QUVQG6R.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "TEDRFUHD2QUVQG6R.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "ReservedLCU-Hr",
+                      "endRange": "Inf",
+                      "description": "$0.008 per reserved Application load balancer capacity unit-hour",
+                      "appliesTo": [],
+                      "rateCode": "TEDRFUHD2QUVQG6R.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0080000000"
+                      }
+                    }
+                  },
+                  "sku": "TEDRFUHD2QUVQG6R",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "Used Application Load Balancer capacity On Outposts units-hr",
+                "usagetype": "APN2-Outposts-LCUUsage",
+                "locationType": "AWS Outposts",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "UHTKMQCZM6B6C8SG"
+            },
+            "terms": {
+              "OnDemand": {
+                "UHTKMQCZM6B6C8SG.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "UHTKMQCZM6B6C8SG.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "LCU-Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.0 per LCU-Hrs for Outposts-LCUUsage:LoadBalancing:Application in Asia Pacific (Seoul)",
+                      "appliesTo": [],
+                      "rateCode": "UHTKMQCZM6B6C8SG.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0000000000"
+                      }
+                    }
+                  },
+                  "sku": "UHTKMQCZM6B6C8SG",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          },
+          {
+            "product": {
+              "productFamily": "Load Balancer-Application",
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AWSELB",
+                "groupDescription": "LoadBalancer hourly usage by Application Load Balancer",
+                "usagetype": "APN2-LoadBalancerUsage",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Elastic Load Balancing",
+                "operation": "LoadBalancing:Application",
+                "group": "ELB:Balancing"
+              },
+              "sku": "VUV9M7PZ543S2SC9"
+            },
+            "terms": {
+              "OnDemand": {
+                "VUV9M7PZ543S2SC9.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "VUV9M7PZ543S2SC9.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.0225 per Application LoadBalancer-hour (or partial hour)",
+                      "appliesTo": [],
+                      "rateCode": "VUV9M7PZ543S2SC9.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0225000000"
+                      }
+                    }
+                  },
+                  "sku": "VUV9M7PZ543S2SC9",
+                  "effectiveDate": "2026-11-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-10T17:54:11Z"
+          }
+        ]
+      },
+      {
+        "label": "ipv4",
+        "products": [
+          {
+            "product": {
+              "attributes": {
+                "regionCode": "ap-northeast-2",
+                "servicecode": "AmazonVPC",
+                "groupDescription": "Hourly charge for In-use Public IPv4 Addresses",
+                "usagetype": "APN2-PublicIPv4:InUseAddress",
+                "locationType": "AWS Region",
+                "location": "Asia Pacific (Seoul)",
+                "servicename": "Amazon Virtual Private Cloud",
+                "operation": "",
+                "group": "VPCPublicIPv4Address"
+              },
+              "sku": "ZKBHEVDXYBRCKFQ8"
+            },
+            "terms": {
+              "OnDemand": {
+                "ZKBHEVDXYBRCKFQ8.JRTCKXETXF": {
+                  "priceDimensions": {
+                    "ZKBHEVDXYBRCKFQ8.JRTCKXETXF.6YS6EN2CT7": {
+                      "unit": "Hrs",
+                      "endRange": "Inf",
+                      "description": "$0.005 per In-use public IPv4 address per hour",
+                      "appliesTo": [],
+                      "rateCode": "ZKBHEVDXYBRCKFQ8.JRTCKXETXF.6YS6EN2CT7",
+                      "beginRange": "0",
+                      "pricePerUnit": {
+                        "USD": "0.0050000000"
+                      }
+                    }
+                  },
+                  "sku": "ZKBHEVDXYBRCKFQ8",
+                  "effectiveDate": "2026-12-01T00:00:00Z",
+                  "offerTermCode": "JRTCKXETXF",
+                  "termAttributes": {}
+                }
+              }
+            },
+            "publicationDate": "2026-12-14T17:14:13Z"
+          }
+        ]
+      }
+    ]
+  },
+  "api_calls": [
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 3
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 6
+      }
+    },
+    {
+      "service": "pricing",
+      "operation": "GetProducts",
+      "status": "success",
+      "n_items": {
+        "PriceList": 1
+      }
+    }
+  ]
+}
