@@ -2,7 +2,7 @@ name: Kubeadm Lab Validation and Read-only Plan
 on:
   pull_request:
     branches: [main]
-    paths: ["labs/kubeadm-aws/**", ".github/workflows/kubeadm-lab.yml"]
+    paths: ["labs/kubeadm-aws/**", "labs/kubeadm-bootstrap/**", ".github/workflows/kubeadm-release.yml", ".github/workflows/kubeadm-lab.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +17,10 @@ jobs:
           terraform_wrapper: false
       - name: Validate isolated root without AWS credentials
         run: |
+          terraform -chdir=labs/kubeadm-bootstrap fmt -check -recursive
+          terraform -chdir=labs/kubeadm-bootstrap init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=labs/kubeadm-bootstrap validate
+          terraform -chdir=labs/kubeadm-bootstrap test -no-color
           terraform -chdir=labs/kubeadm-aws fmt -check -recursive
           terraform -chdir=labs/kubeadm-aws init -backend=false -input=false -lockfile=readonly
           terraform -chdir=labs/kubeadm-aws validate

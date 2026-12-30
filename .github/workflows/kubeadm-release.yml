@@ -1,0 +1,96 @@
+name: Kubeadm Lab Protected Release
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [plan, apply, cleanup]
+        required: true
+      confirm_lab:
+        type: string
+        required: true
+      backup_confirmed:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: stockspoon-kubeadm-release
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.LAB_BOOTSTRAP_READY == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+      LAB_STATE_BUCKET: ${{ vars.LAB_STATE_BUCKET }}
+      LAB_AMI: ${{ vars.AWS_KUBEADM_LAB_AMI_ID }}
+      LAB_AZS: ${{ vars.AWS_KUBEADM_LAB_AZS }}
+      LAB_OWNER: ${{ vars.AWS_KUBEADM_LAB_OWNER }}
+      LAB_CLIENT_CIDRS: ${{ vars.LAB_CLIENT_CIDRS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          role-to-assume: ${{ vars.AWS_KUBEADM_LAB_PLAN_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - name: Plan only; private S3 review, no public raw artifacts
+        env:
+          LAB_OPERATION: ${{ inputs.operation == 'cleanup' && 'cleanup' || 'apply' }}
+        run: python3 labs/kubeadm-aws/scripts/release.py plan --operation "$LAB_OPERATION" >> "$GITHUB_STEP_SUMMARY"
+  execute:
+    needs: plan
+    if: inputs.operation != 'plan' && vars.LAB_EXECUTION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.operation == 'cleanup' && 'stockspoon-kubeadm-cleanup' || 'stockspoon-kubeadm-apply' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+      LAB_STATE_BUCKET: ${{ vars.LAB_STATE_BUCKET }}
+      LAB_EXECUTION_ENABLED: ${{ vars.LAB_EXECUTION_ENABLED }}
+      LAB_CONFIRM: ${{ inputs.confirm_lab }}
+      LAB_BACKUP_ACK: ${{ inputs.backup_confirmed }}
+      LAB_ENV: ${{ inputs.operation == 'cleanup' && 'stockspoon-kubeadm-cleanup' || 'stockspoon-kubeadm-apply' }}
+      LAB_OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify actual reviewer and main-only environment before AWS credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          review_dir=$(mktemp -d)
+          trap 'rm -rf "$review_dir"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/environments/$LAB_ENV" > "$review_dir/env.json"
+          gh api "repos/$GITHUB_REPOSITORY/environments/$LAB_ENV/deployment-branch-policies" > "$review_dir/branches.json"
+          python3 - "$review_dir" <<'PY'
+          import json,os,sys
+          sys.path.insert(0,'labs/kubeadm-aws/scripts')
+          from execution_gate import protected
+          from pathlib import Path
+          if os.environ['LAB_CONFIRM']!='stockspoon-lab25':raise SystemExit('Wrong lab confirmation')
+          if os.environ['LAB_OPERATION']=='cleanup' and os.environ['LAB_BACKUP_ACK']!='true':raise SystemExit('Backup/evidence acknowledgement missing')
+          p=Path(sys.argv[1]);protected(json.loads((p/'env.json').read_text()),json.loads((p/'branches.json').read_text()))
+          PY
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          role-to-assume: ${{ inputs.operation == 'cleanup' && vars.AWS_KUBEADM_LAB_CLEANUP_ROLE_ARN || vars.AWS_KUBEADM_LAB_APPLY_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - name: Apply the exact private reviewed plan after human approval
+        run: python3 labs/kubeadm-aws/scripts/release.py execute --operation "$LAB_OPERATION"
