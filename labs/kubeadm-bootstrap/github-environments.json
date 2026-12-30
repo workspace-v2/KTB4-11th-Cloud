@@ -1,0 +1,25 @@
+{
+  "repository": "workspace-v2/KTB4-11th-Cloud",
+  "apply": {
+    "name": "stockspoon-kubeadm-apply",
+    "settings": {
+      "wait_timer": 0,
+      "prevent_self_review": false,
+      "reviewers": [{"type": "User", "id": 128362224}],
+      "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+    },
+    "branch_policy": {"name": "main", "type": "branch"}
+  },
+  "cleanup": {
+    "name": "stockspoon-kubeadm-cleanup",
+    "settings": {
+      "wait_timer": 0,
+      "prevent_self_review": false,
+      "reviewers": [{"type": "User", "id": 128362224}],
+      "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+    },
+    "branch_policy": {"name": "main", "type": "branch"}
+  },
+  "initial_repository_variables": {"LAB_BOOTSTRAP_READY": "false", "LAB_EXECUTION_ENABLED": "false"},
+  "notes": "Reviewable configuration only; not applied. A solo owner may approve their manually triggered run, but the agent must never approve environment deployments automatically."
+}
