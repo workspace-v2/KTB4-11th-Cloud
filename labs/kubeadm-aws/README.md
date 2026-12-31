@@ -24,3 +24,9 @@ python3 -m unittest discover -s labs/kubeadm-aws/tests -p 'test_*.py' -v
 bootstrap 후 CD는 private manifest를 읽고 임시 실행 디렉터리에만 `backend.tf`를 생성해 S3 `use_lockfile=true`로 초기화한다. source 디렉터리의 local 초기 검토 state를 운영에 사용하지 않는다. CD는 manual/main/기본 비활성으로 준비했고 실제 source YAML 존재와 환경 보호 설정은 별개로 검사한다.
 
 다음은 구체 bootstrap 생성·GitHub 보호 설정·비용/정리 승인을 받은 뒤에만 진행한다. 설치/배포와 증거를 다시 확인하기 전 클러스터 구축/전환 완료로 기록하지 않는다.
+
+## 초기 노드 설치 복구
+
+Ubuntu 24.04의 apt 저장소에는 awscli 설치 후보가 없어 최초 설치가 중단될 수 있다. 공식 ARM64 CLI 2.36.14 ZIP을 SHA256으로 고정해 설치한다. 기존 aws 실행 파일이 다른 버전이면 덮어쓰지 않고 중단한다.
+
+이미 생성된 실습 노드는 기존 cloud-init 스크립트의 SHA256·역할·이름과 미가입 상태를 확인하고, 이 한 가지 설치 블록만 패치한 임시 복구 스크립트로 재실행한다. 기존 cloud-init 실패 이력은 유지하며 reset/clean 또는 EC2 재생성을 하지 않는다. 이 소스 변경은 user_data의 향후 교체 plan을 유발할 수 있으므로 기존 노드에 Terraform apply로 전달하지 않는다. 현재 원격 설정과 state의 차이는 후속 정리 시 검토한다.
