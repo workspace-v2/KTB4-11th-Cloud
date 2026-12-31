@@ -37,6 +37,10 @@ run "protected_state_and_roles" {
     error_message = "OIDC subject and read/cleanup permissions must stay scoped."
   }
   assert {
+    condition     = strcontains(aws_iam_role_policy.cd["apply"].policy, "iam:TagRole") && strcontains(aws_iam_role_policy.cd["apply"].policy, "iam:TagInstanceProfile") && !strcontains(aws_iam_role_policy.cd["plan"].policy, "iam:TagRole") && !strcontains(aws_iam_role_policy.cd["cleanup"].policy, "iam:TagRole")
+    error_message = "Only apply may tag the pinned node identities."
+  }
+  assert {
     condition     = alltrue([for r in aws_iam_role_policy.cd : length(r.policy) < 10240]) && alltrue([for p in aws_iam_policy.node_boundary : length(p.policy) < 6144])
     error_message = "Respect IAM inline/managed policy size limits."
   }
