@@ -21,6 +21,8 @@ jobs:
           terraform -chdir=labs/kubeadm-bootstrap init -backend=false -input=false -lockfile=readonly
           terraform -chdir=labs/kubeadm-bootstrap validate
           terraform -chdir=labs/kubeadm-bootstrap test -no-color
+          python3 -m unittest discover -s labs/kubeadm-bootstrap -p 'test_*.py' -v
+          python3 labs/kubeadm-bootstrap/validate_generated.py
           terraform -chdir=labs/kubeadm-aws fmt -check -recursive
           terraform -chdir=labs/kubeadm-aws init -backend=false -input=false -lockfile=readonly
           terraform -chdir=labs/kubeadm-aws validate
