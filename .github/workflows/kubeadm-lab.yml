@@ -2,7 +2,7 @@ name: Kubeadm Lab Validation and Read-only Plan
 on:
   pull_request:
     branches: [main]
-    paths: ["labs/kubeadm-aws/**", "labs/kubeadm-bootstrap/**", ".github/workflows/kubeadm-release.yml", ".github/workflows/kubeadm-lab.yml"]
+    paths: ["labs/kubeadm-aws/**", "labs/kubeadm-bootstrap/**", ".github/workflows/kubeadm-release.yml", ".github/workflows/kubeadm-bootstrap.yml", ".github/workflows/kubeadm-lab.yml"]
   workflow_dispatch:
 permissions:
   contents: read
