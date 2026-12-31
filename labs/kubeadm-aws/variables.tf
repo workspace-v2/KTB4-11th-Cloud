@@ -79,3 +79,14 @@ variable "hosted_zone_id" {
   default  = null
   nullable = true
 }
+
+variable "retained_node_bootstrap" {
+  description = "Original immutable user-data from an explicitly SHA-pinned recovery state. No ignore_changes is used."
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+  validation {
+    condition     = alltrue([for key, value in var.retained_node_bootstrap : contains(["cp-1", "cp-2", "cp-3", "worker-1", "worker-2", "worker-3", "data"], key) && length(value) > 0 && length(value) <= 21844 && can(regex("^[A-Za-z0-9+/=]+$", value))])
+    error_message = "Only original compressed bootstrap payloads for the reviewed seven lab nodes are allowed."
+  }
+}
