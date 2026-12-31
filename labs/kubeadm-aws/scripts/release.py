@@ -25,6 +25,7 @@ class CommandFailure(RuntimeError):
         elif program == 'aws':
             safe_operations = {
                 'sts': {'get-caller-identity'},
+                'ec2': {'describe-images', 'run-instances'},
                 'kms': {'describe-key', 'get-key-policy', 'get-key-rotation-status', 'list-resource-tags'},
                 'acm': {'describe-certificate', 'list-tags-for-certificate'},
                 's3api': {'get-bucket-location', 'get-bucket-versioning', 'get-bucket-encryption', 'get-public-access-block', 'get-bucket-policy', 'get-bucket-tagging'},
@@ -34,7 +35,7 @@ class CommandFailure(RuntimeError):
                 if token in safe_operations and args[i+1] in safe_operations[token]:
                     stage += ' ' + token + ' ' + args[i+1]
                     break
-        codes = {'AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation', 'NoSuchEntity',
+        codes = {'DryRunOperation', 'AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation', 'NoSuchEntity',
                  'NoSuchBucket', 'NotFound', 'ValidationError', 'InvalidParameterValue',
                  'InvalidParameterException', 'InvalidIdentityToken', 'ExpiredToken', 'Throttling',
                  'ResourceNotFoundException', 'InvalidClientTokenId'}
@@ -56,6 +57,33 @@ def aws(service, operation, request):
         fd=os.open(request_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,'w') as stream:json.dump(request,stream)
         return json.loads(command(['aws','--region','ap-northeast-2',service,operation,'--cli-input-json','file://'+str(request_path),'--output','json']))
+
+
+def verify_launch_permissions(plan):
+    checked=0
+    for row in plan.get('resource_changes',[]):
+        if row.get('type')!='aws_instance' or row['change']['actions']!=['create']:
+            continue
+        a=row['change']['after']
+        if not a.get('subnet_id') or not a.get('vpc_security_group_ids') or not a.get('iam_instance_profile'):
+            raise ValueError('Recovery DryRun needs the reviewed network and instance profile to exist')
+        image=aws('ec2','describe-images',{'ImageIds':[a['ami']]})['Images']
+        if len(image)!=1 or image[0]['OwnerId']!='099720109477' or image[0]['Architecture']!='arm64' or image[0]['State']!='available':
+            raise ValueError('DryRun image differs from the verified Canonical ARM64 contract')
+        block=a['root_block_device'][0]
+        tags=lambda values:[{'Key':k,'Value':v} for k,v in values.items()]
+        request={'DryRun':True,'ImageId':a['ami'],'InstanceType':a['instance_type'],'MinCount':1,'MaxCount':1,
+            'IamInstanceProfile':{'Name':a['iam_instance_profile']},
+            'NetworkInterfaces':[{'DeviceIndex':0,'SubnetId':a['subnet_id'],'Groups':a['vpc_security_group_ids'],'AssociatePublicIpAddress':True,'DeleteOnTermination':True}],
+            'MetadataOptions':{'HttpTokens':'required','HttpPutResponseHopLimit':1},
+            'BlockDeviceMappings':[{'DeviceName':image[0]['RootDeviceName'],'Ebs':{'Encrypted':True,'DeleteOnTermination':True,'VolumeSize':block['volume_size'],'VolumeType':'gp3'}}],
+            'TagSpecifications':[{'ResourceType':'instance','Tags':tags(a['tags_all'])},{'ResourceType':'volume','Tags':tags(block.get('tags') or a['tags_all'])}]}
+        try:aws('ec2','run-instances',request)
+        except CommandFailure as error:
+            if error.aws_error_code!='DryRunOperation':raise
+        else:raise ValueError('AWS did not return the required non-mutating DryRun confirmation')
+        checked+=1
+    return checked
 
 
 def main():
@@ -123,6 +151,8 @@ def main():
                         result=aws('ecr','batch-delete-image',{'repositoryName':name,'imageIds':images[i:i+100]})
                         if result.get('failures'):raise RuntimeError('Lab registry cleanup incomplete')
                 aws('ssm','delete-parameters',{'Names':['/'+prefix+'/join/control','/'+prefix+'/join/worker']})
+            if a.operation=='apply' and metadata.get('retained'):
+                print('Non-mutating launch permission checks:',verify_launch_permissions(plan))
             command(['terraform','-chdir='+str(root),'apply','-input=false',str(planfile)])
             print('Approved workload '+a.operation+' finished; bootstrap remains retained')
 

@@ -1,3 +1,12 @@
+variable "node_ami_id" {
+  description = "Canonical Ubuntu ARM64 image independently verified for this isolated lab."
+  type        = string
+  default     = "ami-07aaa4c77439f967c"
+  validation {
+    condition     = can(regex("^ami-[0-9a-f]{17}$", var.node_ami_id))
+    error_message = "Pin the reviewed public Canonical ARM64 AMI."
+  }
+}
 locals {
   agent_actions = ["ssm:DescribeAssociation", "ssm:GetDeployablePatchSnapshotForInstance", "ssm:GetDocument", "ssm:DescribeDocument", "ssm:GetManifest", "ssm:ListAssociations", "ssm:ListInstanceAssociations", "ssm:PutComplianceItems", "ssm:PutConfigurePackageResult", "ssm:PutInventory", "ssm:UpdateAssociationStatus", "ssm:UpdateInstanceAssociationStatus", "ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ec2messages:AcknowledgeMessage", "ec2messages:DeleteMessage", "ec2messages:FailMessage", "ec2messages:GetEndpoint", "ec2messages:GetMessages", "ec2messages:SendReply"]
   node_statements = { for role in local.node_roles : role => concat([
@@ -11,6 +20,7 @@ locals {
       { Effect = "Allow", Action = ["ssm:PutParameter", "ssm:DeleteParameter", "ssm:DeleteParameters"], Resource = values(local.param_arns) }
   ] : statement if role == "control"]) }
   read_statements = [
+    { Effect = "Allow", Action = ["ec2:GetSecurityGroupsForVpc"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:vpc/*", Condition = { StringEquals = { "ec2:ResourceTag/Project" = local.prefix } } },
     { Effect = "Allow", Action = ["ec2:Describe*", "elasticloadbalancing:Describe*"], Resource = "*" },
     { Effect = "Allow", Action = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:GetInstanceProfile", "iam:GetPolicy", "iam:GetPolicyVersion"], Resource = ["arn:aws:iam::${local.account}:role/${local.prefix}-node-*", "arn:aws:iam::${local.account}:instance-profile/${local.prefix}-node-*", "arn:aws:iam::${local.account}:policy/${local.prefix}-*-boundary"] },
     { Effect = "Allow", Action = ["ecr:ListImages", "ecr:DescribeRepositories", "ecr:ListTagsForResource", "ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy"], Resource = "arn:aws:ecr:ap-northeast-2:${local.account}:repository/${local.prefix}/*" },
@@ -21,6 +31,7 @@ locals {
     { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "${local.bucket_arn}/${local.state_key}.tflock" }
   ]
   mutation_statements = [
+    { Effect = "Allow", Action = ["ec2:ValidateSecurityGroupQuotasForInterface"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:security-group/*", Condition = { StringEquals = { "ec2:ResourceTag/Project" = local.prefix } } },
     { Effect = "Allow", Action = ["iam:TagRole"], Resource = [for role in local.node_roles : "arn:aws:iam::${local.account}:role/${local.prefix}-node-${role}"], Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix }, "ForAllValues:StringEquals" = { "aws:TagKeys" = ["Project", "Owner", "Issue", "ExpiresAt", "ManagedBy", "Environment"] }, Null = { "aws:TagKeys" = "false" } } },
     { Effect = "Allow", Action = ["iam:TagInstanceProfile"], Resource = [for role in local.node_roles : "arn:aws:iam::${local.account}:instance-profile/${local.prefix}-node-${role}"], Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix }, "ForAllValues:StringEquals" = { "aws:TagKeys" = ["Project", "Owner", "Issue", "ExpiresAt", "ManagedBy", "Environment"] }, Null = { "aws:TagKeys" = "false" } } },
     { Effect = "Allow", Action = ["ec2:CreateVpc", "ec2:CreateSubnet", "ec2:CreateSecurityGroup", "ec2:CreateRouteTable", "ec2:CreateInternetGateway", "ec2:CreateVolume"], Resource = "*", Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix } } },
@@ -28,7 +39,7 @@ locals {
     { Effect = "Allow", Action = ["ec2:CreateSubnet", "ec2:CreateSecurityGroup", "ec2:CreateRouteTable"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:vpc/*", Condition = { StringEquals = { "ec2:ResourceTag/Project" = local.prefix } } },
     # RunInstances independently authorizes existing dependencies and new resources.
     { Effect = "Allow", Action = ["ec2:RunInstances"], Resource = ["arn:aws:ec2:ap-northeast-2:${local.account}:instance/*", "arn:aws:ec2:ap-northeast-2:${local.account}:volume/*"], Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix } } },
-    { Effect = "Allow", Action = ["ec2:RunInstances"], Resource = "arn:aws:ec2:ap-northeast-2::image/*", Condition = { StringEquals = { "ec2:Owner" = "099720109477" } } },
+    { Effect = "Allow", Action = ["ec2:RunInstances"], Resource = "arn:aws:ec2:ap-northeast-2::image/${var.node_ami_id}" },
     { Effect = "Allow", Action = ["ec2:RunInstances"], Resource = ["arn:aws:ec2:ap-northeast-2:${local.account}:subnet/*", "arn:aws:ec2:ap-northeast-2:${local.account}:security-group/*"], Condition = { StringEquals = { "ec2:ResourceTag/Project" = local.prefix } } },
     # The primary ENI is not separately tagged by RunInstances. Its subnet must also pass the lab-tag check above.
     { Effect = "Allow", Action = ["ec2:RunInstances"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:network-interface/*", Condition = { ArnLike = { "ec2:Subnet" = "arn:aws:ec2:ap-northeast-2:${local.account}:subnet/*" } } },
