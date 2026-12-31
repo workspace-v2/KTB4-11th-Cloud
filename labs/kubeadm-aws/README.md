@@ -38,3 +38,11 @@ kubeadm 가입은 내부 NLB로 성공해도 in-cluster Kubernetes Service의 En
 복구 CD는 SHA256으로 고정한 실제 state의 소유권 검증 후, 기존 노드의 압축 user_data_base64를 `retained_node_bootstrap` 입력에 전달한다. 기존 부팅 기록을 유지하면서 새 노드는 수정된 설치 스크립트를 사용한다. ignore_changes나 target apply로 차이를 숨기지 않으며, 기존 자원은 ID와 속성 전체 no-op 검증을 통과해야 한다. 이 입력은 raw state와 함께 비공개로 취급한다. 노드의 실행 중 소프트웨어 업데이트는 SSM 검증 기록으로 별도 추적한다.
 
 기존 user_data 속성에 sensitive 표시만 새로 붙어도 Terraform이 update로 분류한다. 이 부팅 입력은 실제 비밀값을 포함하지 않는 설치 코드·식별 metadata이므로 provider 속성의 기존 표시를 유지한다. 복구 입력 변수는 sensitive이고 raw plan/state/실제 식별자는 계속 비공개이며 속성 변경 gate를 완화하지 않는다.
+
+## 최초 배포 실제 검증 순서
+
+`verify_cni.py`는 전용 CP1에서6노드의 Flannel NetworkUnavailable=False와60초 이상 추가 재시작0을 확인한 뒤, 워커별 임시 Pod3개로 직접 Pod HTTP9건과 DNS/ClusterIP3건을 검증한다. 검증용 namespace는 정리하며 기존 같은 이름이 있으면 덮어쓰지 않는다.
+
+격리 데이터 의존성4개와 빈 MySQL DB를 확인한 뒤 `deploy_workloads.py schema`를1회 실행한다. 스키마 전용 Deployment가 Ready가 되면 제거하고, 합성 user/account fixture를 넣은 뒤 `deploy_workloads.py deploy`로 일반 Deployment를 올린다. 일반 배포는 JPA create를 사용하지 않는다. PostgreSQL18의 bind 부모는0755로 탐색 가능하게 두며 실제 PGDATA의0700은 유지한다. 기존 데이터 삭제나 재귀 소유권 변경으로 복구하지 않는다.
+
+`verify_runtime.py`는 worker의 일회성 Job에서 BE/market probe, 인증 없는 접근 거절과 합성 계좌 응답, market/gateway SSE snapshot→live를 검사한다. JWT는 Secret에서 전달하며 원문이나 계좌 본문을 출력하지 않는다. 이는 합성 최초 배포 검증이며 운영 전체 기능·실제 시세 feed·HA 장애 복구·배포 연속성 검증을 대신하지 않는다. ECR pull Secret은12시간 수명이므로 후속 서비스 CD에서 갱신 경로가 필요하다.

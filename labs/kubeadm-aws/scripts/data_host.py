@@ -60,7 +60,10 @@ def main():
     for key in ['mysql','postgres','questdb','valkey']:
         if not re.fullmatch(r'[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}',refs[key]):raise ValueError('Pinned images only')
         run(['nerdctl','pull','--platform','linux/arm64',refs[key]])
-    for key in ['mysql','postgres','questdb']:(MOUNT/key).mkdir(exist_ok=False)
+    for key in ['mysql','postgres','questdb']:(MOUNT/key).mkdir(mode=0o755, exist_ok=False)
+    # PostgreSQL 18 drops to its DB user after creating PGDATA below this mount.
+    # The parent must remain traversable; PGDATA itself is private (0700).
+    (MOUNT/'postgres').chmod(0o755)
     mysql=private_env('mysql',{'MYSQL_ROOT_PASSWORD':secret['root'],'MYSQL_DATABASE':'stockspoon_lab','MYSQL_USER':'lab','MYSQL_PASSWORD':secret['database']})
     postgres=private_env('postgres',{'POSTGRES_USER':'lab','POSTGRES_PASSWORD':secret['database'],'POSTGRES_DB':'market_lab'})
     commands=[('mysql','1g',['--env-file',mysql,'-v',str(MOUNT/'mysql')+':/var/lib/mysql'],['--innodb-buffer-pool-size=128M']),
