@@ -18,6 +18,8 @@ concurrency:
 env:
   LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
   LAB_ZONE: ${{ vars.LAB_BOOTSTRAP_ZONE_ID }}
+  LAB_JOIN_KEY_ARN: ${{ vars.LAB_JOIN_KEY_ARN }}
+  LAB_TLS_CERTIFICATE_ARN: ${{ vars.LAB_TLS_CERTIFICATE_ARN }}
   LAB_BOOTSTRAP_ROLE: ${{ vars.LAB_BOOTSTRAP_ROLE_ARN }}
   LAB_BOOTSTRAP_CD_ENABLED: ${{ vars.LAB_BOOTSTRAP_CD_ENABLED }}
   LAB_CONFIRM: ${{ inputs.confirm_lab }}
@@ -47,7 +49,7 @@ jobs:
         with:
           terraform_version: 1.16.2
           terraform_wrapper: false
-      - name: Review five no-change imports and initial creation; private S3 plan only
+      - name: Review seven pinned no-change imports and initial creation; private S3 plan only
         id: review
         run: python3 labs/kubeadm-bootstrap/bootstrap.py plan >> "$GITHUB_STEP_SUMMARY"
   execute:

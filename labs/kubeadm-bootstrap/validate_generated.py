@@ -13,7 +13,9 @@ def main():
         root = Path(tmp) / 'root'
         shutil.copytree(Path(__file__).resolve().parent, root,
                         ignore=shutil.ignore_patterns('.terraform', '*.tfstate*', '__pycache__'))
-        config = configuration('123456789012', 'ZTESTONLY')
+        config = configuration('123456789012', 'ZTESTONLY',
+            'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',
+            'arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000001')
         (root / 'backend.tf.json').write_text(json.dumps({'terraform': {'backend': {'s3': {}}}}))
         (root / 'imports.tf.json').write_text(json.dumps(config['imports']))
         for args in (['init', '-backend=false', '-input=false', '-lockfile=readonly'], ['validate', '-no-color']):
