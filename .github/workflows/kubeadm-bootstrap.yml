@@ -16,11 +16,11 @@ concurrency:
   group: stockspoon-kubeadm-bootstrap
   cancel-in-progress: false
 env:
-  LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
-  LAB_ZONE: ${{ vars.LAB_BOOTSTRAP_ZONE_ID }}
-  LAB_JOIN_KEY_ARN: ${{ vars.LAB_JOIN_KEY_ARN }}
-  LAB_TLS_CERTIFICATE_ARN: ${{ vars.LAB_TLS_CERTIFICATE_ARN }}
-  LAB_BOOTSTRAP_ROLE: ${{ vars.LAB_BOOTSTRAP_ROLE_ARN }}
+  LAB_ACCOUNT: ${{ secrets.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+  LAB_ZONE: ${{ secrets.LAB_BOOTSTRAP_ZONE_ID }}
+  LAB_JOIN_KEY_ARN: ${{ secrets.LAB_JOIN_KEY_ARN }}
+  LAB_TLS_CERTIFICATE_ARN: ${{ secrets.LAB_TLS_CERTIFICATE_ARN }}
+  LAB_BOOTSTRAP_ROLE: ${{ secrets.LAB_BOOTSTRAP_ROLE_ARN }}
   LAB_BOOTSTRAP_CD_ENABLED: ${{ vars.LAB_BOOTSTRAP_CD_ENABLED }}
   LAB_CONFIRM: ${{ inputs.confirm_lab }}
 jobs:
@@ -44,6 +44,7 @@ jobs:
           role-to-assume: ${{ env.LAB_BOOTSTRAP_ROLE }}
           aws-region: ap-northeast-2
           allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+          mask-aws-account-id: true
           role-session-name: bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
@@ -73,6 +74,7 @@ jobs:
           role-to-assume: ${{ env.LAB_BOOTSTRAP_ROLE }}
           aws-region: ap-northeast-2
           allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+          mask-aws-account-id: true
           role-session-name: bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:

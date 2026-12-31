@@ -99,6 +99,17 @@ class BootstrapTests(unittest.TestCase):
             with self.subTest(obj=obj, field=field), self.assertRaises(ValueError):
                 b.check_seed(self.c, evidence)
 
+    def test_acm_rsa_response_spelling_keeps_2048_bit_requirement(self):
+        for algorithm in ('RSA_2048', 'RSA-2048'):
+            evidence = self.evidence()
+            evidence['certificate']['KeyAlgorithm'] = algorithm
+            b.check_seed(self.c, evidence)
+        for algorithm in ('RSA_1024', 'RSA-4096', 'EC_prime256v1', None):
+            evidence = self.evidence()
+            evidence['certificate']['KeyAlgorithm'] = algorithm
+            with self.subTest(algorithm=algorithm), self.assertRaises(ValueError):
+                b.check_seed(self.c, evidence)
+
     def test_pinned_ids_are_part_of_plan_import_and_config_digest(self):
         foreign = dict(self.c, key_arn=self.c['key_arn'][:-1] + '2')
         self.assertNotEqual(b.digest_config(self.c), b.digest_config(foreign))
