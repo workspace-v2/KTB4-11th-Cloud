@@ -9,6 +9,17 @@ import seed
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_trust_pins_observed_immutable_repo_and_environment(self):
+        spec = seed.prerequisites('123456789012', 'ZTESTONLY',
+            'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',
+            'arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000001')
+        equals = spec['temporary_role_trust']['Statement'][0]['Condition']['StringEquals']
+        self.assertEqual(equals['token.actions.githubusercontent.com:aud'], 'sts.amazonaws.com')
+        self.assertEqual(equals['token.actions.githubusercontent.com:sub'],
+            'repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368:environment:stockspoon-kubeadm-bootstrap')
+        self.assertNotIn('*', equals['token.actions.githubusercontent.com:sub'])
+        self.assertTrue(spec['github_oidc_template']['use_immutable_subject'])
+
     def setUp(self):
         self.c = seed.settings('123456789012', 'ZTESTONLY',
             'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',

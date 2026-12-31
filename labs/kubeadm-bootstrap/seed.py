@@ -8,6 +8,7 @@ PREFIX = 'stockspoon-lab25'
 REGION = 'ap-northeast-2'
 ENVIRONMENT = 'stockspoon-kubeadm-bootstrap'
 REPOSITORY = 'workspace-v2/KTB4-11th-Cloud'
+SUBJECT_PREFIX = 'repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368'
 SEEDS = ('aws_s3_bucket.state', 'aws_s3_bucket_versioning.state',
          'aws_s3_bucket_server_side_encryption_configuration.state',
          'aws_s3_bucket_public_access_block.state', 'aws_s3_bucket_policy.state',
@@ -99,6 +100,8 @@ def prerequisites(account, zone, key_arn, certificate_arn):
     return {
         'review_only': True, 'selected': c,
         'maximum_session_duration_seconds': 3600,
+        'github_oidc_template': {'use_default': True, 'use_immutable_subject': True,
+                                 'sub_claim_prefix': SUBJECT_PREFIX},
         'owner_assets': {
             'key': {'arn': key_arn, 'description': 'Role-separated temporary kubeadm SecureString envelopes',
                     'key_spec': 'SYMMETRIC_DEFAULT', 'key_usage': 'ENCRYPT_DECRYPT', 'origin': 'AWS_KMS',
@@ -116,7 +119,7 @@ def prerequisites(account, zone, key_arn, certificate_arn):
           'Principal': {'Federated': f'arn:aws:iam::{account}:oidc-provider/token.actions.githubusercontent.com'},
           'Action': 'sts:AssumeRoleWithWebIdentity', 'Condition': {'StringEquals': {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': f'repo:{REPOSITORY}:environment:{ENVIRONMENT}'}}}]},
+          'token.actions.githubusercontent.com:sub': f'{SUBJECT_PREFIX}:environment:{ENVIRONMENT}'}}}]},
         'temporary_role_policy': {'Version': '2012-10-17', 'Statement': statements},
         'environment': {'name': ENVIRONMENT, 'required_reviewer': 'human owner',
                         'deployment_branch': 'main', 'initial_flag': {'LAB_BOOTSTRAP_CD_ENABLED': 'false'}},

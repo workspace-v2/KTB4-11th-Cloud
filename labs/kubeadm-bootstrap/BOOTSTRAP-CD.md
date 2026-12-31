@@ -19,6 +19,8 @@ python3 labs/kubeadm-bootstrap/seed.py --account "$LAB_ACCOUNT" --zone "$LAB_ZON
 - 서울 `stockspoon-lab25-state-<account>` bucket, versioning Enabled, SSE-S3 AES256, public access block4개 true, 정확한 TLSOnly policy와4개 tags. IAM 역할은 bucket을 생성/삭제하거나 이 보호설정을 수정할 수 없다.
 - 별도 승인된 전용 KMS 대칭 키1개와 `stockspoon-lab.pattie.cloud` public/DNS ACM 인증서1개. 키의 설명·origin/spec/usage·단일리전·rotation·기본 policy와 양쪽 tags는 renderer의 owner_assets와 일치해야 한다. ACM은 RSA2048·단일 승인 domain/SAN·DNS·export disabled 상태로 준비한다. 실제 생성/초기 tagging은 계정 소유자 권한으로 수행하고 반환된 정확한 두 ARN을 private 원장에 고정한다. 임시 CD 역할에 CreateKey/RequestCertificate를 부여하지 않는다.
 - `stockspoon-lab25-bootstrap-once` 임시 역할. renderer의 정확한 OIDC trust와 inline permission policy를 검토 후 적용한다. 기존 GitHub OIDC issuer를 사용하고 운영 역할을 수정하지 않는다.
+
+  생성 전 `GET /repos/workspace-v2/KTB4-11th-Cloud/actions/oidc/customization/sub`의 실제 subject prefix를 대조한다. #31 실제 조회에서 immutable owner/repository IDs가 포함된 prefix를 확인했다. seed 및 CD3개 역할은 해당 prefix와 정확한 environment/main suffix만 신뢰한다. GitHub immutable 모드를 legacy로 낮추거나 이름 기반 subject를 추가로 허용하지 않는다. 저장소 이전/설정 변경 시 prefix를 다시 검토한다.
 - `stockspoon-kubeadm-bootstrap` 보호환경: required human reviewer, main branch only, admin bypass=false. solo owner self-review 허용안이며 AI가 승인을 수행하지 않는다. GitHub 요금제/권한에 따라 해당 보호 기능이 실제 가능한지 확인한다.
 - Repository Secrets에 `AWS_KUBEADM_LAB_ACCOUNT_ID`, `LAB_BOOTSTRAP_ZONE_ID`, `LAB_BOOTSTRAP_ROLE_ARN`, `LAB_JOIN_KEY_ARN`, `LAB_TLS_CERTIFICATE_ARN`을 저장한다. metadata는 AWS 자격증명은 아니지만 공개 CI 로그에 실제 ID를 남기지 않으려는 프로젝트 규칙에 따라 자동 마스킹한다. 활성화 flag만 일반 variable로 두며 `LAB_BOOTSTRAP_CD_ENABLED`는 초기 false다. 활성화는 코드·정책·비용·선행 설정 검토 뒤 별도 승인한다. workload의 기존 활성화 flag는 계속 false로 유지한다.
 
@@ -66,3 +68,5 @@ AWS provider6.65로 구성 문법을 검증하지만 실제 import 응답/remote
 요청 태그만 검사한 key/* TagResource는 기존 키 재태깅을 허용했고, 기존 ResourceTag만 검사한 ACM tagging은 초기 태그 없는 경우를 허용하지 못했다. 생성 중에는 새 ARN을 고정할 수 없어 광범위 tagging이나 key policy 권한을 추가하는 대신, 소유자가 전용 자원을 준비한 뒤 정확한 ARN을 CD에 넘기도록 분리했다. 신규 ARN/다른 계정/리전/alias/wildcard 입력은 거절하며 두 ARN은 plan import ID와 config digest에도 묶인다. owner 초기 생성 권한은 CD policy의 일부가 아니며 별도 검토/승인이 필요하다.
 
 실제 KMS/ACM import가 무변경인지, provider가 원격에서 읽을 수 없는 속성의 기본값 차이가 있는지는 새 실제 plan으로 확인해야 한다. update가 나오면 gate를 완화하지 않고 config/seed를 재검토한다. 키 policy lockout safety를 우회하거나 기존 운영 인증서를 전용 자원으로 임의 지정하지 않는다.
+
+#31의 실제 읽기 전용 진단 plan에서 KMS의 `bypass_policy_lockout_safety_check`/`deletion_window_in_days`만 null→false/7로 초기화되는 update를 관측했다. 고정 provider6.65.0은 이 두 request-only 속성을 Read에서 복원하지 않으며 자체 import 테스트도 두 속성을 제외한다. 두 필드에만 lifecycle ignore_changes를 적용하고 실제 policy/rotation/tags/metadata 검사와7개 no-op import gate는 유지한다. prevent_destroy와 IAM의 bypass=false 조건도 유지한다. 실제 삭제는 별도 승인 시 이 속성들의 관리 전환 또는 명시적 PendingWindowInDays=7을 검토하며, import된 state가 삭제 대기값을 보존한다고 가정하지 않는다.
