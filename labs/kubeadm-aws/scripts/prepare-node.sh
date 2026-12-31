@@ -19,7 +19,22 @@ printf '{"role":"%s","name":"%s"}\n' "$LAB_ROLE" "$LAB_NODE_NAME" > /etc/stocksp
 chmod 0600 /etc/stockspoon-lab/identity.json
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
-apt-get -o DPkg::Lock::Timeout=180 install -y ca-certificates curl gpg conntrack socat awscli
+apt-get -o DPkg::Lock::Timeout=180 install -y ca-certificates curl gpg conntrack socat
+# Ubuntu 24.04 does not provide an awscli apt candidate. Pin the official ARM64 v2 bundle.
+if command -v aws >/dev/null 2>&1; then
+  aws --version 2>&1 | grep -q '^aws-cli/2.36.14 '
+else
+  curl -fsSL --retry 3 https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.36.14.zip -o "$work/awscli.zip"
+  printf '61e2fb72b36dc0ad98912b3a7b7469c886b90ea703f1096428a152ab09babd8a  %s\n' "$work/awscli.zip" | sha256sum -c -
+  python3 - "$work/awscli.zip" "$work" <<'AWSZIP'
+import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    archive.extractall(sys.argv[2])
+AWSZIP
+  chmod -R u+rx "$work/aws"
+  "$work/aws/install" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin
+  aws --version 2>&1 | grep -q '^aws-cli/2.36.14 '
+fi
 # The pinned Ubuntu AMI must already include its SSM agent.
 if systemctl list-unit-files snap.amazon-ssm-agent.amazon-ssm-agent.service --no-legend | grep -q snap.amazon; then
   systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service
