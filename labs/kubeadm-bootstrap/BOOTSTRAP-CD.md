@@ -26,7 +26,7 @@ python3 labs/kubeadm-bootstrap/seed.py --account "$LAB_ACCOUNT" --zone "$LAB_ZON
 
 KMS import ID는 고정한 ARN에서 추출한 key UUID이며 ACM import ID는 certificate ARN이다. IAM Resource에는 key UUID/alias가 아니라 정확한 key ARN을 사용한다. 실제 자원은 아직 없으므로 현재 검증의 ARN/UUID는 합성 fixture다.
 
-임시 역할 권한은 bootstrap state/lock·manifest/review prefix, 정확한 CD 역할3개·boundary3개, 정확한 KMS key ARN과 ACM certificate ARN, 지정 zone의 전용 검증 CNAME으로 제한한다. workload 실행·PassRole·bucket/state 삭제·임시 역할의 자기 trust 변경 권한은 없다. KMS 생성·ACM 요청은 이 역할에서 제외했다. PutKeyPolicy는 지정 key ARN/default policy 및 lockout bypass=false에만 허용한다. 키/인증서 tagging은 지정 ARN과 Project/Component request tag로 한정한다. 기존 ResourceTag가 없는 경우에도 승인된 ARN의 초기 tagging을 허용하지만, 다른 ARN은 lab tag가 있어도 거절한다. KMS policy 관리와 IAM 정책 부여는 여전히 민감한 권한이다. 최초 정책/API context는 offline 검증으로 입증되지 않으므로 실제 실행 전 별도 정책 검토가 필요하다. 권한 오류를 해결하려고 관리자 권한을 부여하지 않는다.
+임시 역할 권한은 bootstrap state/lock·manifest/review prefix, 정확한 CD 역할3개·boundary3개, 정확한 KMS key ARN과 ACM certificate ARN, 지정 zone의 전용 검증 CNAME으로 제한한다. workload 실행·PassRole·bucket/state 삭제·임시 역할의 자기 trust 변경 권한은 없다. KMS 생성·ACM 요청은 이 역할에서 제외했다. PutKeyPolicy는 지정 key ARN/default policy 및 lockout bypass=false에만 허용한다. 키/인증서 tagging은 지정 ARN과 Project/Component request tag로 한정한다. KMS tagging과 PutKeyPolicy는 기존 lab ResourceTag도 필수다. ACM tagging만 기존 ResourceTag 없이 승인된 ARN의 초기 tagging을 허용한다. 다른 ARN은 lab tag가 있어도 거절한다. KMS policy 관리와 IAM 정책 부여는 여전히 민감한 권한이다. 최초 정책/API context는 offline 검증으로 입증되지 않으므로 실제 실행 전 별도 정책 검토가 필요하다. 권한 오류를 해결하려고 관리자 권한을 부여하지 않는다.
 
 ## 2. 검토·승인·실행
 
