@@ -13,7 +13,7 @@ variables {
 run "protected_state_and_roles" {
   command = plan
   assert {
-    condition = jsondecode(aws_iam_role.cd["plan"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368:ref:refs/heads/main" && jsondecode(aws_iam_role.cd["apply"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368:environment:stockspoon-kubeadm-apply"
+    condition     = jsondecode(aws_iam_role.cd["plan"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368:ref:refs/heads/main" && jsondecode(aws_iam_role.cd["apply"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368:environment:stockspoon-kubeadm-apply"
     error_message = "Trust must pin the observed immutable owner/repository IDs and exact branch/environment."
   }
   assert {
