@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from execution_gate import validate_metadata, cleanup_review, approved_digest
-from review_plan import review, pinned_state
+from review_plan import review, pinned_state, pinned_bootstrap
 
 
 class CommandFailure(RuntimeError):
@@ -139,12 +139,15 @@ def main():
         planfile=work/'review.tfplan';metafile=work/'review.json'
         if a.phase=='plan':
             retained={}
+            bootstrap={}
             recovery_digest=os.environ.get('LAB_RESUME_STATE_SHA256','')
             if a.operation=='apply' and recovery_digest:
                 snapshot=work/'recovery-state.json'
                 command(['aws','s3','cp',f's3://{bucket}/kubeadm/terraform.tfstate',str(snapshot),'--only-show-errors'])
                 retained=pinned_state(snapshot.read_bytes(),recovery_digest,account)
+                bootstrap=pinned_bootstrap(snapshot.read_bytes(),recovery_digest,account)
             inputs={'expected_account_id':account,'ami_id':os.environ['LAB_AMI'],'availability_zones':json.loads(os.environ['LAB_AZS']),'owner':os.environ['LAB_OWNER'],'expires_at':os.environ.get('LAB_EXPIRES_AT') or (datetime.now(timezone.utc)+timedelta(hours=24)).isoformat(),'certificate_arn':manifest['certificate_arn'],'hosted_zone_id':manifest['hosted_zone_id'],'client_cidrs':json.loads(os.environ['LAB_CLIENT_CIDRS'])}
+            inputs['retained_node_bootstrap']=bootstrap
             (work/'inputs.json').write_text(json.dumps(inputs))
             cmd=['terraform','-chdir='+str(root),'plan','-input=false','-lock-timeout=60s','-var-file='+str(work/'inputs.json'),'-out='+str(planfile)]
             if a.operation=='cleanup':cmd.append('-destroy')

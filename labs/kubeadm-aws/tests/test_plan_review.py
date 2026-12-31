@@ -77,3 +77,16 @@ class PinnedResume(unittest.TestCase):
         state['resources'][0]['instances'][0]['attributes']['tags_all']['Project']='production'
         raw=json.dumps(state).encode()
         with self.assertRaises(ValueError):m.pinned_state(raw,hashlib.sha256(raw).hexdigest(),'123456789012')
+
+
+class BootstrapRecovery(unittest.TestCase):
+    def test_only_pinned_original_payload_is_retained(self):
+        import base64,gzip,hashlib,json
+        value=base64.b64encode(gzip.compress(b'#!/bin/bash\necho synthetic\n')).decode()
+        state={'resources':[{'mode':'managed','type':'aws_instance','name':'node','instances':[{'index_key':'cp-1','attributes':{'id':'i-synthetic','tags_all':{'Project':'stockspoon-lab25'},'user_data_base64':value}}]}]}
+        raw=json.dumps(state).encode();digest=hashlib.sha256(raw).hexdigest()
+        self.assertEqual(m.pinned_bootstrap(raw,digest,'123456789012'),{'cp-1':value})
+        with self.assertRaises(ValueError):m.pinned_bootstrap(raw,'0'*64,'123456789012')
+        state['resources'][0]['instances'][0]['attributes']['user_data_base64']='not-gzip'
+        raw=json.dumps(state).encode()
+        with self.assertRaises(ValueError):m.pinned_bootstrap(raw,hashlib.sha256(raw).hexdigest(),'123456789012')

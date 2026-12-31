@@ -40,6 +40,7 @@ locals {
   internal_rules = merge(
     { for pair in setproduct(["control", "worker", "data"], ["control"]) : "api-client-${pair[0]}" => { dst = "api-lb", src = pair[0], protocol = "tcp", from = 6443, to = 6443 } },
     { api = { dst = "control", src = "api-lb", protocol = "tcp", from = 6443, to = 6443 }, etcd = { dst = "control", src = "control", protocol = "tcp", from = 2379, to = 2380 }, ingress = { dst = "worker", src = "app-lb", protocol = "tcp", from = 32080, to = 32080 } },
+    { for role in ["control", "worker"] : "api-direct-${role}" => { dst = "control", src = role, protocol = "tcp", from = 6443, to = 6443 } },
     { for role in ["control", "worker"] : "kubelet-${role}" => { dst = role, src = "control", protocol = "tcp", from = 10250, to = 10250 } },
     { for pair in setproduct(["control", "worker"], ["control", "worker"]) : "vxlan-${pair[0]}-${pair[1]}" => { dst = pair[0], src = pair[1], protocol = "udp", from = 8472, to = 8472 } },
     { for port in [3306, 6379, 5432, 8812, 9000] : "data-${port}" => { dst = "data", src = "worker", protocol = "tcp", from = port, to = port } }

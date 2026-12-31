@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fail closed on an initial lab creation plan; publish only a redacted summary."""
 import argparse
+import base64
+import gzip
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 import json
@@ -115,3 +117,25 @@ def pinned_state(raw, expected_digest, account):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('plan_json',type=Path);a=p.parse_args()
     print(json.dumps(review(json.loads(a.plan_json.read_text())),indent=2))
+
+
+def pinned_bootstrap(raw, expected_digest, account):
+    # The same state identity/hash/ownership gate applies before reading its payloads.
+    pinned_state(raw, expected_digest, account)
+    result = {}
+    expected = {f'cp-{i}' for i in range(1,4)}|{f'worker-{i}' for i in range(1,4)}|{'data'}
+    for resource in json.loads(raw).get('resources', []):
+        if resource.get('mode') != 'managed' or resource.get('type') != 'aws_instance':
+            continue
+        for row in resource['instances']:
+            key, value = row.get('index_key'), row['attributes'].get('user_data_base64')
+            if key not in expected or key in result or not isinstance(value, str) or len(value) > 21844:
+                raise ValueError('Invalid retained node bootstrap')
+            try:
+                script = gzip.decompress(base64.b64decode(value, validate=True))
+            except Exception as error:
+                raise ValueError('Invalid retained bootstrap encoding') from error
+            if not script.startswith(b'#!/bin/bash\n'):
+                raise ValueError('Unexpected original bootstrap')
+            result[key] = value
+    return result

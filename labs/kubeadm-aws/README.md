@@ -30,3 +30,11 @@ bootstrap 후 CD는 private manifest를 읽고 임시 실행 디렉터리에만 
 Ubuntu 24.04의 apt 저장소에는 awscli 설치 후보가 없어 최초 설치가 중단될 수 있다. 공식 ARM64 CLI 2.36.14 ZIP을 SHA256으로 고정해 설치한다. 기존 aws 실행 파일이 다른 버전이면 덮어쓰지 않고 중단한다.
 
 이미 생성된 실습 노드는 기존 cloud-init 스크립트의 SHA256·역할·이름과 미가입 상태를 확인하고, 이 한 가지 설치 블록만 패치한 임시 복구 스크립트로 재실행한다. 기존 cloud-init 실패 이력은 유지하며 reset/clean 또는 EC2 재생성을 하지 않는다. 이 소스 변경은 user_data의 향후 교체 plan을 유발할 수 있으므로 기존 노드에 Terraform apply로 전달하지 않는다. 현재 원격 설정과 state의 차이는 후속 정리 시 검토한다.
+
+## 내부 Kubernetes API 경로와 기존 부팅 입력 보존
+
+kubeadm 가입은 내부 NLB로 성공해도 in-cluster Kubernetes Service의 EndpointSlice는 CP 직접 주소를 사용한다. control·worker SG에서 control SG의 TCP6443을 허용해야 한다. NLB만 허용하면 노드 Ready 상태와 별개로 Flannel의 API 요청이 시간초과할 수 있다. 외부 API 공개나 data SG의 직접 접근은 허용하지 않는다.
+
+복구 CD는 SHA256으로 고정한 실제 state의 소유권 검증 후, 기존 노드의 압축 user_data_base64를 `retained_node_bootstrap` 입력에 전달한다. 기존 부팅 기록을 유지하면서 새 노드는 수정된 설치 스크립트를 사용한다. ignore_changes나 target apply로 차이를 숨기지 않으며, 기존 자원은 ID와 속성 전체 no-op 검증을 통과해야 한다. 이 입력은 raw state와 함께 비공개로 취급한다. 노드의 실행 중 소프트웨어 업데이트는 SSM 검증 기록으로 별도 추적한다.
+
+기존 user_data 속성에 sensitive 표시만 새로 붙어도 Terraform이 update로 분류한다. 이 부팅 입력은 실제 비밀값을 포함하지 않는 설치 코드·식별 metadata이므로 provider 속성의 기존 표시를 유지한다. 복구 입력 변수는 sensitive이고 raw plan/state/실제 식별자는 계속 비공개이며 속성 변경 gate를 완화하지 않는다.
