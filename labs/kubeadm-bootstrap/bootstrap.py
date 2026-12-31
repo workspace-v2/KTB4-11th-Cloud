@@ -11,14 +11,15 @@ import shutil
 import sys
 import tempfile
 
-from seed import PREFIX, REGION, ENVIRONMENT, REPOSITORY, SEEDS, configuration, prerequisites, settings
+from seed import PREFIX, REGION, ENVIRONMENT, REPOSITORY, SEEDS, configuration, prerequisites, settings, import_ids
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'kubeadm-aws/scripts'))
 from execution_gate import protected, validate_metadata
 from release import aws, command
 
 
 def context(env):
-    c = settings(env.get('LAB_ACCOUNT', ''), env.get('LAB_ZONE', ''))
+    c = settings(env.get('LAB_ACCOUNT', ''), env.get('LAB_ZONE', ''), env.get('LAB_JOIN_KEY_ARN', ''),
+                 env.get('LAB_TLS_CERTIFICATE_ARN', ''))
     if (env.get('LAB_BOOTSTRAP_CD_ENABLED') != 'true' or env.get('LAB_CONFIRM') != PREFIX
             or env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main'
             or env.get('GITHUB_EVENT_NAME') != 'workflow_dispatch' or env.get('LAB_BOOTSTRAP_ROLE') != c['role']):
@@ -51,17 +52,43 @@ def seed_evidence(c):
         'public': aws('s3api', 'get-public-access-block', request),
         'policy': json.loads(aws('s3api', 'get-bucket-policy', request)['Policy']),
         'tags': {t['Key']: t['Value'] for t in aws('s3api', 'get-bucket-tagging', request)['TagSet']},
+        'key': aws('kms', 'describe-key', {'KeyId': c['key_arn']})['KeyMetadata'],
+        'key_policy': json.loads(aws('kms', 'get-key-policy', {'KeyId': c['key_arn'], 'PolicyName': 'default'})['Policy']),
+        'rotation': aws('kms', 'get-key-rotation-status', {'KeyId': c['key_arn']}),
+        'key_tags': {t['TagKey']: t['TagValue'] for t in aws('kms', 'list-resource-tags', {'KeyId': c['key_arn']})['Tags']},
+        'certificate': aws('acm', 'describe-certificate', {'CertificateArn': c['certificate_arn']})['Certificate'],
+        'certificate_tags': {t['Key']: t['Value'] for t in aws('acm', 'list-tags-for-certificate', {'CertificateArn': c['certificate_arn']})['Tags']},
     }
 
 
 def check_seed(c, e):
-    expected = prerequisites(c['account'], c['zone'])['bucket']
+    spec = prerequisites(c['account'], c['zone'], c['key_arn'], c['certificate_arn'])
+    expected = spec['bucket']
     rules = e['encryption']['ServerSideEncryptionConfiguration']['Rules']
     if (e['location'] != REGION or e['versioning'].get('Status') != 'Enabled'
             or e['public'].get('PublicAccessBlockConfiguration') != expected['public_access_block']
             or len(rules) != 1 or rules[0]['ApplyServerSideEncryptionByDefault'] != {'SSEAlgorithm': 'AES256'}
             or e['policy'] != expected['policy'] or e['tags'] != expected['tags']):
         raise ValueError('Seed bucket protection/tags/policy differ from reviewed prerequisites')
+    key, cert = e['key'], e['certificate']
+    if (key.get('Arn') != c['key_arn'] or key.get('KeyManager') != 'CUSTOMER'
+            or key.get('KeySpec') != 'SYMMETRIC_DEFAULT' or key.get('KeyUsage') != 'ENCRYPT_DECRYPT'
+            or key.get('Origin') != 'AWS_KMS' or key.get('MultiRegion') is not False
+            or key.get('KeyState') != 'Enabled' or key.get('Description') != spec['owner_assets']['key']['description']
+            or e['rotation'].get('KeyRotationEnabled') is not True
+            or e['key_policy'] != spec['owner_assets']['key']['key_policy']
+            or e['key_tags'] != expected['tags']):
+        raise ValueError('Pinned KMS key metadata/policy/rotation/tags mismatch')
+    if (cert.get('CertificateArn') != c['certificate_arn'] or cert.get('Type') != 'AMAZON_ISSUED'
+            or cert.get('DomainName') != 'stockspoon-lab.pattie.cloud'
+            or set(cert.get('SubjectAlternativeNames', [])) != {'stockspoon-lab.pattie.cloud'}
+            or cert.get('Status') not in ('PENDING_VALIDATION', 'ISSUED')
+            or cert.get('KeyAlgorithm') != 'RSA_2048'
+            or not cert.get('DomainValidationOptions')
+            or any(v.get('ValidationMethod') != 'DNS' for v in cert['DomainValidationOptions'])
+            or cert.get('Options', {}).get('Export', 'DISABLED') != 'DISABLED'
+            or e['certificate_tags'] != expected['tags']):
+        raise ValueError('Pinned ACM domain/type/validation/tags mismatch')
 
 
 def addresses():
@@ -76,7 +103,8 @@ def addresses():
 
 def review(plan, c):
     variables = plan.get('variables', {})
-    for name, value in configuration(c['account'], c['zone'])['variables'].items():
+    config = configuration(c['account'], c['zone'], c['key_arn'], c['certificate_arn'])
+    for name, value in config['variables'].items():
         if variables.get(name, {}).get('value') != value:
             raise ValueError('Plan account/zone/OIDC mismatch')
     resources = [r for r in plan.get('resource_changes', []) if r.get('mode') == 'managed']
@@ -85,15 +113,15 @@ def review(plan, c):
     for r in resources:
         change = r['change']
         if r['address'] in SEEDS:
-            if change.get('actions') != ['no-op'] or change.get('importing', {}).get('id') != c['bucket']:
-                raise ValueError('All five seed resources must import without changes')
+            if change.get('actions') != ['no-op'] or change.get('importing', {}).get('id') != import_ids(c)[r['address']]:
+                raise ValueError('All seven pinned seed resources must import without changes')
         elif change.get('actions') != ['create'] or change.get('importing'):
             raise ValueError('Only initial creation after seed imports is accepted')
-    return {'imports': 5, 'creates': 15, 'changes': 0, 'deletes': 0, 'replacements': 0}
+    return {'imports': 7, 'creates': 13, 'changes': 0, 'deletes': 0, 'replacements': 0}
 
 
 def digest_config(c):
-    return hashlib.sha256(json.dumps(configuration(c['account'], c['zone']), sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(configuration(c['account'], c['zone'], c['key_arn'], c['certificate_arn']), sort_keys=True).encode()).hexdigest()
 
 
 def run(phase, env):
@@ -106,7 +134,7 @@ def run(phase, env):
         work = Path(tmp)
         root = work / 'root'
         shutil.copytree(Path(__file__).resolve().parent, root, ignore=shutil.ignore_patterns('.terraform', '*.tfstate*', '__pycache__'))
-        config = configuration(c['account'], c['zone'])
+        config = configuration(c['account'], c['zone'], c['key_arn'], c['certificate_arn'])
         (root / 'backend.tf.json').write_text(json.dumps({'terraform': {'backend': {'s3': {}}}}))
         (root / 'imports.tf.json').write_text(json.dumps(config['imports']))
         (work / 'backend.json').write_text(json.dumps(config['backend']))

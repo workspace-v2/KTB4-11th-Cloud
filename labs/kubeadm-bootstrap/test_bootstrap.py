@@ -10,28 +10,40 @@ import seed
 
 class BootstrapTests(unittest.TestCase):
     def setUp(self):
-        self.c = seed.settings('123456789012', 'ZTESTONLY')
+        self.c = seed.settings('123456789012', 'ZTESTONLY',
+            'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',
+            'arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000001')
         self.env = {'LAB_ACCOUNT': self.c['account'], 'LAB_ZONE': self.c['zone'],
+                    'LAB_JOIN_KEY_ARN': self.c['key_arn'], 'LAB_TLS_CERTIFICATE_ARN': self.c['certificate_arn'],
                     'LAB_BOOTSTRAP_ROLE': self.c['role'], 'LAB_BOOTSTRAP_CD_ENABLED': 'true',
                     'LAB_CONFIRM': seed.PREFIX, 'GITHUB_REPOSITORY': seed.REPOSITORY,
                     'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
                     'GITHUB_SHA': 'a' * 40, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1'}
 
     def plan(self):
-        return {'variables': {k: {'value': v} for k, v in seed.configuration(self.c['account'], self.c['zone'])['variables'].items()},
+        return {'variables': {k: {'value': v} for k, v in seed.configuration(self.c['account'], self.c['zone'], self.c['key_arn'], self.c['certificate_arn'])['variables'].items()},
                 'resource_changes': [{'address': a, 'mode': 'managed', 'change':
-                    {'actions': ['no-op'], 'importing': {'id': self.c['bucket']}} if a in seed.SEEDS else {'actions': ['create']}}
+                    {'actions': ['no-op'], 'importing': {'id': seed.import_ids(self.c)[a]}} if a in seed.SEEDS else {'actions': ['create']}}
                     for a in sorted(b.addresses())]}
 
     def evidence(self):
-        s = seed.prerequisites(self.c['account'], self.c['zone'])['bucket']
+        s = seed.prerequisites(self.c['account'], self.c['zone'], self.c['key_arn'], self.c['certificate_arn'])['bucket']
         return {'location': seed.REGION, 'versioning': {'Status': 'Enabled'},
                 'encryption': {'ServerSideEncryptionConfiguration': {'Rules': [{'ApplyServerSideEncryptionByDefault': {'SSEAlgorithm': 'AES256'}}]}},
                 'public': {'PublicAccessBlockConfiguration': s['public_access_block']},
-                'policy': s['policy'], 'tags': s['tags']}
+                'policy': s['policy'], 'tags': s['tags'],
+                'key': {'Arn': self.c['key_arn'], 'KeyManager': 'CUSTOMER', 'KeySpec': 'SYMMETRIC_DEFAULT',
+                        'KeyUsage': 'ENCRYPT_DECRYPT', 'Origin': 'AWS_KMS', 'MultiRegion': False,
+                        'KeyState': 'Enabled', 'Description': 'Role-separated temporary kubeadm SecureString envelopes'},
+                'key_policy': seed.key_policy(self.c['account']), 'rotation': {'KeyRotationEnabled': True},
+                'key_tags': s['tags'], 'certificate_tags': s['tags'],
+                'certificate': {'CertificateArn': self.c['certificate_arn'], 'Type': 'AMAZON_ISSUED',
+                    'DomainName': 'stockspoon-lab.pattie.cloud', 'SubjectAlternativeNames': ['stockspoon-lab.pattie.cloud'],
+                    'Status': 'PENDING_VALIDATION', 'KeyAlgorithm': 'RSA_2048',
+                    'DomainValidationOptions': [{'ValidationMethod': 'DNS'}], 'Options': {'Export': 'DISABLED'}}}
 
     def test_initial_import_and_create_only(self):
-        self.assertEqual(b.review(self.plan(), self.c)['imports'], 5)
+        self.assertEqual(b.review(self.plan(), self.c)['imports'], 7)
 
     def test_scope_rejects_disabled_wrong_role_account_or_pr(self):
         for key, value in [('LAB_BOOTSTRAP_CD_ENABLED', ''), ('LAB_BOOTSTRAP_ROLE', 'admin'),
@@ -65,6 +77,48 @@ class BootstrapTests(unittest.TestCase):
                 b.seed_evidence(self.c)
             self.assertEqual(aws.call_count, 1)
 
+    def test_requires_pinned_same_account_and_region_asset_arns(self):
+        for key, value in [('LAB_JOIN_KEY_ARN', ''), ('LAB_JOIN_KEY_ARN', self.c['key_arn'].replace('123456789012', '999999999999')),
+                           ('LAB_JOIN_KEY_ARN', self.c['key_arn'].replace('ap-northeast-2', 'us-east-1')),
+                           ('LAB_JOIN_KEY_ARN', 'arn:aws:kms:ap-northeast-2:123456789012:alias/lab'),
+                           ('LAB_JOIN_KEY_ARN', self.c['key_arn'].rsplit('/', 1)[0] + '/*'),
+                           ('LAB_TLS_CERTIFICATE_ARN', '')]:
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                b.context(dict(self.env, **{key: value}))
+
+    def test_pinned_asset_metadata_and_domain_must_match(self):
+        cases = [('key', 'Arn', self.c['key_arn'][:-1] + '2'), ('key', 'MultiRegion', True),
+                 ('key', 'KeyState', 'PendingDeletion'), ('rotation', 'KeyRotationEnabled', False),
+                 ('certificate', 'CertificateArn', self.c['certificate_arn'][:-1] + '2'),
+                 ('certificate', 'DomainName', 'production.pattie.cloud'),
+                 ('certificate', 'SubjectAlternativeNames', ['stockspoon-lab.pattie.cloud', 'other.pattie.cloud']),
+                 ('certificate', 'Options', {'Export': 'ENABLED'})]
+        for obj, field, value in cases:
+            evidence = self.evidence()
+            evidence[obj][field] = value
+            with self.subTest(obj=obj, field=field), self.assertRaises(ValueError):
+                b.check_seed(self.c, evidence)
+
+    def test_pinned_ids_are_part_of_plan_import_and_config_digest(self):
+        foreign = dict(self.c, key_arn=self.c['key_arn'][:-1] + '2')
+        self.assertNotEqual(b.digest_config(self.c), b.digest_config(foreign))
+        with self.assertRaises(ValueError):
+            b.review(self.plan(), foreign)
+
+    def test_sensitive_policy_actions_never_use_wildcard_assets(self):
+        p = seed.prerequisites(self.c['account'], self.c['zone'], self.c['key_arn'], self.c['certificate_arn'])
+        actions = {a for s in p['temporary_role_policy']['Statement'] for a in s['Action']}
+        self.assertNotIn('kms:CreateKey', actions)
+        self.assertNotIn('acm:RequestCertificate', actions)
+        for s in p['temporary_role_policy']['Statement']:
+            if set(s['Action']) & {'kms:TagResource', 'kms:PutKeyPolicy'}:
+                self.assertEqual(s['Resource'], self.c['key_arn'])
+            if 'kms:PutKeyPolicy' in s['Action']:
+                self.assertEqual(s['Condition']['Bool']['kms:BypassPolicyLockoutSafetyCheck'], 'false')
+            if 'acm:AddTagsToCertificate' in s['Action']:
+                self.assertEqual(s['Resource'], self.c['certificate_arn'])
+                self.assertIn('aws:RequestTag/Project', s['Condition']['StringEquals'])
+
     def test_plan_rejects_update_delete_replacement_and_incomplete_recovery(self):
         for actions in (['update'], ['delete'], ['delete', 'create'], ['no-op']):
             p = self.plan()
@@ -92,7 +146,7 @@ class BootstrapTests(unittest.TestCase):
             b.review(p, self.c)
 
     def test_role_does_not_grant_seed_delete_state_delete_or_workload(self):
-        p = seed.prerequisites(self.c['account'], self.c['zone'])
+        p = seed.prerequisites(self.c['account'], self.c['zone'], self.c['key_arn'], self.c['certificate_arn'])
         actions = {a for s in p['temporary_role_policy']['Statement'] for a in s['Action']}
         for forbidden in ('s3:DeleteBucket', 'iam:PassRole', 'ec2:RunInstances', 'iam:UpdateAssumeRolePolicy', 'kms:ScheduleKeyDeletion'):
             self.assertNotIn(forbidden, actions)

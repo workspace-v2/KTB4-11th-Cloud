@@ -10,31 +10,48 @@ ENVIRONMENT = 'stockspoon-kubeadm-bootstrap'
 REPOSITORY = 'workspace-v2/KTB4-11th-Cloud'
 SEEDS = ('aws_s3_bucket.state', 'aws_s3_bucket_versioning.state',
          'aws_s3_bucket_server_side_encryption_configuration.state',
-         'aws_s3_bucket_public_access_block.state', 'aws_s3_bucket_policy.state')
+         'aws_s3_bucket_public_access_block.state', 'aws_s3_bucket_policy.state',
+         'aws_kms_key.join', 'aws_acm_certificate.lab')
 
 
-def settings(account, zone):
+def settings(account, zone, key_arn, certificate_arn):
     if not re.fullmatch(r'\d{12}', account) or not re.fullmatch(r'Z[A-Z0-9]+', zone):
         raise ValueError('Explicit account and hosted zone ID required')
     bucket = f'{PREFIX}-state-{account}'
+    uuid = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+    if not re.fullmatch(f'arn:aws:kms:{REGION}:{account}:key/{uuid}', key_arn or ''):
+        raise ValueError('Pin one exact selected-account single-region KMS key ARN')
+    if not re.fullmatch(f'arn:aws:acm:{REGION}:{account}:certificate/{uuid}', certificate_arn or ''):
+        raise ValueError('Pin one exact selected-account ACM certificate ARN')
     return {'account': account, 'zone': zone, 'bucket': bucket,
+            'key_arn': key_arn, 'certificate_arn': certificate_arn,
             'role': f'arn:aws:iam::{account}:role/{PREFIX}-bootstrap-once'}
 
 
-def configuration(account, zone):
-    c = settings(account, zone)
+def import_ids(c):
+    return {address: c['key_arn'].rsplit('/', 1)[1] if address == 'aws_kms_key.join' else
+            c['certificate_arn'] if address == 'aws_acm_certificate.lab' else c['bucket'] for address in SEEDS}
+
+
+def key_policy(account):
+    return {'Version': '2012-10-17', 'Statement': [{'Sid': 'AccountIAMDelegation', 'Effect': 'Allow',
+            'Principal': {'AWS': f'arn:aws:iam::{account}:root'}, 'Action': 'kms:*', 'Resource': '*'}]}
+
+
+def configuration(account, zone, key_arn, certificate_arn):
+    c = settings(account, zone, key_arn, certificate_arn)
     return {
         'backend': {'bucket': c['bucket'], 'key': 'bootstrap/terraform.tfstate',
                     'region': REGION, 'encrypt': True, 'use_lockfile': True,
                     'allowed_account_ids': [account]},
-        'imports': {'import': [{'to': address, 'id': c['bucket']} for address in SEEDS]},
+        'imports': {'import': [{'to': address, 'id': identifier} for address, identifier in import_ids(c).items()]},
         'variables': {'expected_account_id': account, 'hosted_zone_id': zone,
                       'oidc_provider_arn': f'arn:aws:iam::{account}:oidc-provider/token.actions.githubusercontent.com'},
     }
 
 
-def prerequisites(account, zone):
-    c = settings(account, zone)
+def prerequisites(account, zone, key_arn, certificate_arn):
+    c = settings(account, zone, key_arn, certificate_arn)
     bucket_arn = 'arn:aws:s3:::' + c['bucket']
     role_arns = [f'arn:aws:iam::{account}:role/{PREFIX}-cd-{r}' for r in ('plan', 'apply', 'cleanup')]
     policy_arns = [f'arn:aws:iam::{account}:policy/{PREFIX}-{r}-boundary' for r in ('control', 'worker', 'data')]
@@ -59,21 +76,20 @@ def prerequisites(account, zone):
            'iam:PutRolePolicy'], role_arns)
     allow(['iam:CreatePolicy', 'iam:TagPolicy', 'iam:GetPolicy', 'iam:GetPolicyVersion',
            'iam:ListPolicyVersions', 'iam:ListPolicyTags'], policy_arns)
-    allow(['kms:CreateKey'], '*', {'StringEquals': {'aws:RequestTag/Project': PREFIX,
-          'aws:RequestTag/Component': 'bootstrap', 'kms:KeySpec': 'SYMMETRIC_DEFAULT', 'kms:KeyUsage': 'ENCRYPT_DECRYPT'}})
     allow(['kms:DescribeKey', 'kms:GetKeyPolicy', 'kms:GetKeyRotationStatus', 'kms:ListResourceTags',
-           'kms:EnableKeyRotation'], f'arn:aws:kms:{REGION}:{account}:key/*',
-          {'StringEquals': {'aws:ResourceTag/Project': PREFIX, 'aws:ResourceTag/Component': 'bootstrap'}})
-    allow(['kms:TagResource'], f'arn:aws:kms:{REGION}:{account}:key/*',
-          {'StringEquals': {'aws:RequestTag/Project': PREFIX, 'aws:RequestTag/Component': 'bootstrap'}})
+           'kms:EnableKeyRotation'], key_arn)
+    allow(['kms:PutKeyPolicy'], key_arn, {'Bool': {'kms:BypassPolicyLockoutSafetyCheck': 'false'},
+          'StringEquals': {'kms:PolicyName': 'default', 'aws:ResourceTag/Project': PREFIX,
+                           'aws:ResourceTag/Component': 'bootstrap'}})
+    allow(['kms:TagResource'], key_arn,
+          {'StringEquals': {'aws:RequestTag/Project': PREFIX, 'aws:RequestTag/Component': 'bootstrap',
+                            'aws:ResourceTag/Project': PREFIX, 'aws:ResourceTag/Component': 'bootstrap'}})
     allow(['kms:CreateAlias'], f'arn:aws:kms:{REGION}:{account}:alias/{PREFIX}-join')
-    allow(['kms:CreateAlias'], f'arn:aws:kms:{REGION}:{account}:key/*',
-          {'StringEquals': {'aws:ResourceTag/Project': PREFIX, 'aws:ResourceTag/Component': 'bootstrap'}})
+    allow(['kms:CreateAlias'], key_arn)
     allow(['kms:ListAliases'], '*')
-    allow(['acm:RequestCertificate'], '*', {'ForAllValues:StringEquals': {'acm:DomainNames': ['stockspoon-lab.pattie.cloud']}})
-    allow(['acm:DescribeCertificate', 'acm:ListTagsForCertificate', 'acm:AddTagsToCertificate'],
-          f'arn:aws:acm:{REGION}:{account}:certificate/*',
-          {'StringEquals': {'aws:ResourceTag/Project': PREFIX}})
+    allow(['acm:DescribeCertificate', 'acm:ListTagsForCertificate'], certificate_arn)
+    allow(['acm:AddTagsToCertificate'], certificate_arn,
+          {'StringEquals': {'aws:RequestTag/Project': PREFIX, 'aws:RequestTag/Component': 'bootstrap'}})
     allow(['route53:GetHostedZone', 'route53:ListResourceRecordSets'], f'arn:aws:route53:::hostedzone/{zone}')
     allow(['route53:GetChange'], 'arn:aws:route53:::change/*')
     allow(['route53:ChangeResourceRecordSets'], f'arn:aws:route53:::hostedzone/{zone}',
@@ -83,6 +99,13 @@ def prerequisites(account, zone):
     return {
         'review_only': True, 'selected': c,
         'maximum_session_duration_seconds': 3600,
+        'owner_assets': {
+            'key': {'arn': key_arn, 'description': 'Role-separated temporary kubeadm SecureString envelopes',
+                    'key_spec': 'SYMMETRIC_DEFAULT', 'key_usage': 'ENCRYPT_DECRYPT', 'origin': 'AWS_KMS',
+                    'multi_region': False, 'rotation_enabled': True, 'key_policy': key_policy(account)},
+            'certificate': {'arn': certificate_arn, 'domain': 'stockspoon-lab.pattie.cloud',
+                            'type': 'AMAZON_ISSUED', 'validation': 'DNS', 'export': 'DISABLED'},
+            'tags': {'Project': PREFIX, 'Component': 'bootstrap', 'Issue': '27', 'ManagedBy': 'Terraform'}},
         'bucket': {'region': REGION, 'versioning': 'Enabled', 'encryption': 'AES256',
                    'public_access_block': {k: True for k in ('BlockPublicAcls', 'IgnorePublicAcls', 'BlockPublicPolicy', 'RestrictPublicBuckets')},
                    'tags': {'Project': PREFIX, 'Component': 'bootstrap', 'Issue': '27', 'ManagedBy': 'Terraform'},
@@ -97,7 +120,7 @@ def prerequisites(account, zone):
         'temporary_role_policy': {'Version': '2012-10-17', 'Statement': statements},
         'environment': {'name': ENVIRONMENT, 'required_reviewer': 'human owner',
                         'deployment_branch': 'main', 'initial_flag': {'LAB_BOOTSTRAP_CD_ENABLED': 'false'}},
-        'configuration': configuration(account, zone),
+        'configuration': configuration(account, zone, key_arn, certificate_arn),
     }
 
 
@@ -105,5 +128,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--account', required=True)
     p.add_argument('--zone', required=True)
+    p.add_argument('--key-arn', required=True)
+    p.add_argument('--certificate-arn', required=True)
     a = p.parse_args()
-    print(json.dumps(prerequisites(a.account, a.zone), indent=2))
+    print(json.dumps(prerequisites(a.account, a.zone, a.key_arn, a.certificate_arn), indent=2))
