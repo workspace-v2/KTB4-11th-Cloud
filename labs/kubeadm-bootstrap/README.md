@@ -14,6 +14,8 @@ mock3개, workload mock6개, Python23개를 검증한다. 실제 계정에서 bo
 
 ## 1. 최초 bootstrap 승인 전 검토
 
+후속 #29의 실제 실행 경로는 [bootstrap CD 절차](BOOTSTRAP-CD.md)가 기준이다. 최초부터 별도 S3 backend를 사용하며, 선행 bucket/보호설정5개를 import한다. 아래 local backend plan은 과거20개 생성안의 검토용이다. 실행용이 아니며 local apply/state migration을 수행하지 않는다.
+
 사용자가 지정한 personal-project/서울 계정만 사용한다. account ID·OIDC ARN·public pattie.cloud zone ID는 private0600 입력 파일에 고정한다. 원시 plan/상태/전체 계정 ID/현재 IP는 공개하지 않는다.
 
 ```bash
@@ -26,9 +28,7 @@ AWS_PROFILE=personal-project terraform -chdir=labs/kubeadm-bootstrap plan \
   -var-file="$TASK_PRIVATE_DIR/bootstrap-inputs.json" -out="$TASK_PRIVATE_DIR/bootstrap.tfplan"
 ```
 
-S3/IAM/KMS/ACM/DNS가 실제 생성되므로 plan20개, 비용·만료/보관·기존 자원 영향0을 사람이 확인하고 별도 승인한다. 이 root를 기존 Cloud main 자동 apply에 등록하지 않았다. 최초 승인된 bootstrap 실행은 기존 권한을 가진 담당자가 수행하고, local state를 잃지 않도록 private 백업/remote migration까지 같은 승인 범위에 포함한다. 임의로 로컬 운영 apply를 실행하지 않는다. 최초 bootstrap용 승인 실행 경로는 생성 승인 때 확정해야 한다.
-
-bootstrap 완료 후 본 root의 state는 같은 private bucket의 `bootstrap/terraform.tfstate`로 별도 이관하고 native lock을 사용한다. GitHub CD 역할에는 이 bootstrap state 접근 권한을 주지 않는다. `terraform init -migrate-state`는 실제 state 쓰기이므로 승인된 담당자가 원본/목적 key·lock/백업을 확인하고 실행한다. state key를 workload와 공유하지 않는다. 자동 force-unlock은 하지 않으며 잠금 소유자/중단 실행을 확인한다.
+실제 생성에는 단계별 명시적 승인이 필요하다. 소유자가 최소 seed bucket/보호설정·임시 OIDC 역할을 준비한 다음, 보호된 수동 bootstrap CD가 초기5개를 import하고 나머지15개 생성만 허용한다. 초기부터 `bootstrap/terraform.tfstate`에 기록하므로 local→remote migration은 하지 않는다. bootstrap key와 workload key는 분리하며 자동 force-unlock하지 않는다. 상세 승인·실패·권한 회수 절차는 BOOTSTRAP-CD.md를 따른다.
 
 최종 `terraform output -json manifest`를 private 파일로 받아 state bucket의 `bootstrap/outputs.json`에 보관한다. 이 manifest에는 ARN·설정만 있으며 가입 token/certkey가 없어야 한다. CD는 manifest와 실제 계정을 대조하고 versioned bucket을 확인한다. manifest/plan/state 원문을 GitHub 공개 artifact에 올리지 않는다.
 
