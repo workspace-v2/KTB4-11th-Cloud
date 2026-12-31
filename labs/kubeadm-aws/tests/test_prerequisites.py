@@ -43,9 +43,17 @@ class ReleaseGate(unittest.TestCase):
     def test_unprotected_environment_fails(self):
         with self.assertRaises(ValueError):gate.protected({}, {})
     def test_main_only_reviewer(self):
-        env={'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User'}]}],'deployment_branch_policy':{'custom_branch_policies':True}}
+        env={'can_admins_bypass':False,'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User'}]}],'deployment_branch_policy':{'custom_branch_policies':True}}
         self.assertTrue(gate.protected(env,{'branch_policies':[{'name':'main','type':'branch'}]}))
         with self.assertRaises(ValueError):gate.protected(env,{'branch_policies':[{'name':'*','type':'branch'}]})
+    def test_admin_bypass_rejected(self):
+        env={'can_admins_bypass':True,'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User'}]}],'deployment_branch_policy':{'custom_branch_policies':True}}
+        with self.assertRaises(ValueError):gate.protected(env,{'branch_policies':[{'name':'main','type':'branch'}]})
+    def test_digest_cannot_be_replaced_with_both_plan_and_metadata(self):
+        reviewed=hashlib.sha256(b'reviewed').hexdigest()
+        self.assertTrue(gate.approved_digest({'sha256':reviewed},reviewed))
+        for supplied in [None,'',hashlib.sha256(b'replaced').hexdigest()]:
+            with self.assertRaises(ValueError):gate.approved_digest({'sha256':reviewed},supplied)
     def test_mutated_plan_or_run_id_rejected(self):
         now=datetime(2030,1,1,tzinfo=timezone.utc);body=b'fake-plan'
         meta={'source_sha':'abc','run_id':'12','operation':'apply','sha256':hashlib.sha256(body).hexdigest(),'expires_at':(now+timedelta(minutes=20)).isoformat()}

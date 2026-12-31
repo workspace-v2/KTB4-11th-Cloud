@@ -2,12 +2,15 @@
 """Check protected-environment evidence and immutable private plan metadata."""
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 
 def protected(environment, branches):
     required=[r for r in environment.get('protection_rules',[]) if r.get('type')=='required_reviewers' and r.get('reviewers')]
+    if environment.get('can_admins_bypass', True):
+        raise ValueError('Administrator bypass must be disabled')
     policy=environment.get('deployment_branch_policy') or {}
     allowed=branches.get('branch_policies',[])
     if not required or not policy.get('custom_branch_policies') or not allowed:
@@ -24,6 +27,12 @@ def validate_metadata(metadata, plan_bytes, sha, run_id, operation, now=None):
         raise ValueError('Plan bytes changed after review')
     if datetime.fromisoformat(metadata['expires_at']) <= (now or datetime.now(timezone.utc)):
         raise ValueError('Expired review; create a fresh plan')
+    return True
+
+
+def approved_digest(metadata, expected):
+    if not re.fullmatch(r'[0-9a-f]{64}', expected or '') or metadata.get('sha256') != expected:
+        raise ValueError('Plan digest differs from the completed plan job output')
     return True
 
 
