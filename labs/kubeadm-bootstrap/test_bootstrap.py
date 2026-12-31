@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import bootstrap as b
@@ -9,6 +10,33 @@ import seed
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_command_failure_reports_stage_and_code_without_raw_values(self):
+        result = SimpleNamespace(returncode=1, stdout=b'raw-state-value',
+            stderr=b'api error AccessDenied: arn:aws:iam::123456789012:role/private raw-token-never-log')
+        with patch('release.subprocess.run', return_value=result), self.assertRaises(b.CommandFailure) as error:
+            b.command(['terraform', '-chdir=/private/sensitive', 'plan', '-var-file=/private/inputs.json'])
+        message = str(error.exception)
+        self.assertIn('terraform plan', message)
+        self.assertIn('AccessDenied', message)
+        for private in ('123456789012', 'raw-token-never-log', 'raw-state-value', '/private/'):
+            self.assertNotIn(private, message)
+
+    def test_cli_failure_reports_only_allowlisted_operation(self):
+        result = SimpleNamespace(returncode=2, stdout=b'', stderr=b'An error occurred (NoSuchEntity) secret=hidden')
+        with patch('release.subprocess.run', return_value=result), self.assertRaises(b.CommandFailure) as error:
+            b.command(['aws', '--region', 'ap-northeast-2', 'kms', 'describe-key', '--cli-input-json', 'file:///private/key.json'])
+        self.assertIn('aws kms describe-key', str(error.exception))
+        self.assertIn('NoSuchEntity', str(error.exception))
+        self.assertNotIn('hidden', str(error.exception))
+
+    def test_zone_tag_read_is_scoped_to_one_hosted_zone(self):
+        spec = seed.prerequisites('123456789012', 'ZTESTONLY',
+            'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',
+            'arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000001')
+        statements = [s for s in spec['temporary_role_policy']['Statement'] if 'route53:ListTagsForResource' in s['Action']]
+        self.assertEqual(len(statements), 1)
+        self.assertEqual(statements[0]['Resource'], 'arn:aws:route53:::hostedzone/ZTESTONLY')
+
     def test_trust_pins_observed_immutable_repo_and_environment(self):
         spec = seed.prerequisites('123456789012', 'ZTESTONLY',
             'arn:aws:kms:ap-northeast-2:123456789012:key/00000000-0000-0000-0000-000000000001',

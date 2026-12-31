@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,9 +14,39 @@ from execution_gate import validate_metadata, cleanup_review
 from review_plan import review
 
 
+class CommandFailure(RuntimeError):
+    """Keep useful stage/error codes, never argv values or captured output."""
+    def __init__(self, args, exit_code, stderr):
+        program = Path(args[0]).name
+        stage = program if program in ('terraform', 'aws', 'gh') else 'command'
+        if program == 'terraform':
+            operation = next((a for a in args[1:] if a in ('init', 'plan', 'show', 'apply', 'output')), '')
+            stage += ' ' + operation if operation else ''
+        elif program == 'aws':
+            safe_operations = {
+                'sts': {'get-caller-identity'},
+                'kms': {'describe-key', 'get-key-policy', 'get-key-rotation-status', 'list-resource-tags'},
+                'acm': {'describe-certificate', 'list-tags-for-certificate'},
+                's3api': {'get-bucket-location', 'get-bucket-versioning', 'get-bucket-encryption', 'get-public-access-block', 'get-bucket-policy', 'get-bucket-tagging'},
+                's3': {'cp'}, 'ecr': {'list-images', 'batch-delete-image'}, 'ssm': {'delete-parameters'},
+            }
+            for i, token in enumerate(args[:-1]):
+                if token in safe_operations and args[i+1] in safe_operations[token]:
+                    stage += ' ' + token + ' ' + args[i+1]
+                    break
+        codes = {'AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation', 'NoSuchEntity',
+                 'NoSuchBucket', 'NotFound', 'ValidationError', 'InvalidParameterValue',
+                 'InvalidParameterException', 'InvalidIdentityToken', 'ExpiredToken', 'Throttling',
+                 'ResourceNotFoundException', 'InvalidClientTokenId'}
+        found = re.findall(r'(?:error occurred \(|api error )([A-Za-z0-9]+)', stderr.decode(errors='replace'))
+        error_code = next((c for c in found if c in codes), None)
+        self.stage, self.exit_code, self.aws_error_code = stage, exit_code, error_code
+        super().__init__(f'{stage} failed (exit {exit_code}' + (f'; AWS {error_code}' if error_code else '') + '); raw output suppressed')
+
+
 def command(args, data=None):
     p=subprocess.run(args,input=data,capture_output=True,timeout=1200)
-    if p.returncode:raise RuntimeError(args[0]+' failed; private logs/credentials are not printed')
+    if p.returncode:raise CommandFailure(args, p.returncode, p.stderr)
     return p.stdout
 
 
