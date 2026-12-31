@@ -28,3 +28,22 @@ class LaunchPreflight(unittest.TestCase):
         self.plan['resource_changes'][0]['change']['after']['subnet_id']='subnet-synthetic'
         self.image['Images'][0]['OwnerId']='unreviewed'
         with patch.object(release,'aws',return_value=self.image),self.assertRaises(ValueError):release.verify_launch_permissions(self.plan)
+
+
+class RulePreflight(unittest.TestCase):
+    def row(self):
+        return {'type':'aws_vpc_security_group_ingress_rule','change':{'actions':['create'],'after':{'security_group_id':'sg-synthetic','ip_protocol':'tcp','from_port':6443,'to_port':6443,'referenced_security_group_id':'sg-source','tags_all':{'Project':'stockspoon-lab25'}}}}
+    def error(self,code):return release.CommandFailure(['aws','ec2','authorize-security-group-ingress'],255,('An error occurred ('+code+'): private').encode())
+    def test_rule_dryrun_preserves_target_and_tags_without_creating(self):
+        with patch.object(release,'aws',side_effect=self.error('DryRunOperation')) as call:
+            self.assertEqual(release.verify_rule_permissions({'resource_changes':[self.row()]}),1)
+            request=call.call_args.args[2]
+            self.assertTrue(request['DryRun'])
+            self.assertEqual(request['IpPermissions'][0]['UserIdGroupPairs'],[{'GroupId':'sg-source'}])
+            self.assertEqual(request['TagSpecifications'][0]['ResourceType'],'security-group-rule')
+    def test_rule_denial_is_not_ignored(self):
+        with patch.object(release,'aws',side_effect=self.error('UnauthorizedOperation')),self.assertRaises(release.CommandFailure):release.verify_rule_permissions({'resource_changes':[self.row()]})
+    def test_rule_without_reviewed_target_is_rejected(self):
+        row=self.row();del row['change']['after']['referenced_security_group_id']
+        with patch.object(release,'aws') as call,self.assertRaises(ValueError):release.verify_rule_permissions({'resource_changes':[row]})
+        call.assert_not_called()

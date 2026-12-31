@@ -25,7 +25,7 @@ class CommandFailure(RuntimeError):
         elif program == 'aws':
             safe_operations = {
                 'sts': {'get-caller-identity'},
-                'ec2': {'describe-images', 'run-instances'},
+                'ec2': {'describe-images', 'run-instances', 'authorize-security-group-ingress', 'authorize-security-group-egress'},
                 'kms': {'describe-key', 'get-key-policy', 'get-key-rotation-status', 'list-resource-tags'},
                 'acm': {'describe-certificate', 'list-tags-for-certificate'},
                 's3api': {'get-bucket-location', 'get-bucket-versioning', 'get-bucket-encryption', 'get-public-access-block', 'get-bucket-policy', 'get-bucket-tagging'},
@@ -82,6 +82,33 @@ def verify_launch_permissions(plan):
         except CommandFailure as error:
             if error.aws_error_code!='DryRunOperation':raise
         else:raise ValueError('AWS did not return the required non-mutating DryRun confirmation')
+        checked+=1
+    return checked
+
+
+def verify_rule_permissions(plan):
+    checked=0
+    operations={'aws_vpc_security_group_ingress_rule':'authorize-security-group-ingress','aws_vpc_security_group_egress_rule':'authorize-security-group-egress'}
+    for row in plan.get('resource_changes',[]):
+        if row.get('type') not in operations or row['change']['actions']!=['create']:
+            continue
+        a=row['change']['after']
+        if not a.get('security_group_id'):
+            raise ValueError('Recovery rule DryRun requires the reviewed existing SG')
+        permission={'IpProtocol':a['ip_protocol']}
+        for field,target in [('from_port','FromPort'),('to_port','ToPort')]:
+            if a.get(field) is not None:permission[target]=a[field]
+        if a.get('referenced_security_group_id'):
+            permission['UserIdGroupPairs']=[{'GroupId':a['referenced_security_group_id']}]
+        elif a.get('cidr_ipv4'):
+            permission['IpRanges']=[{'CidrIp':a['cidr_ipv4']}]
+        else:raise ValueError('Unreviewed rule target; no default permission is inferred')
+        request={'DryRun':True,'GroupId':a['security_group_id'],'IpPermissions':[permission],
+            'TagSpecifications':[{'ResourceType':'security-group-rule','Tags':[{'Key':k,'Value':v} for k,v in a['tags_all'].items()]}]}
+        try:aws('ec2',operations[row['type']],request)
+        except CommandFailure as error:
+            if error.aws_error_code!='DryRunOperation':raise
+        else:raise ValueError('AWS did not confirm a non-mutating rule DryRun')
         checked+=1
     return checked
 
@@ -153,6 +180,7 @@ def main():
                 aws('ssm','delete-parameters',{'Names':['/'+prefix+'/join/control','/'+prefix+'/join/worker']})
             if a.operation=='apply' and metadata.get('retained'):
                 print('Non-mutating launch permission checks:',verify_launch_permissions(plan))
+                print('Non-mutating SG-rule permission checks:',verify_rule_permissions(plan))
             command(['terraform','-chdir='+str(root),'apply','-input=false',str(planfile)])
             print('Approved workload '+a.operation+' finished; bootstrap remains retained')
 

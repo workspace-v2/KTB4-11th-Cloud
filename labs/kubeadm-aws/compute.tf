@@ -65,7 +65,7 @@ resource "aws_instance" "node" {
     tags                  = local.tags
   }
   tags       = { Name = "${var.name_prefix}-${each.key}", KubeRole = each.value.role }
-  depends_on = [aws_route.outbound, aws_route_table_association.lab, aws_iam_role_policy_attachment.node]
+  depends_on = [aws_route.outbound, aws_route_table_association.lab, aws_iam_role_policy_attachment.node, aws_vpc_security_group_egress_rule.outbound, aws_vpc_security_group_ingress_rule.internal]
 }
 resource "aws_ebs_volume" "data" {
   availability_zone = var.availability_zones[0]

@@ -49,6 +49,10 @@ run "protected_state_and_roles" {
     error_message = "Read access remains lab-scoped and only apply may validate launch SG quotas."
   }
   assert {
+    condition     = anytrue([for statement in jsondecode(aws_iam_role_policy.cd["apply"].policy).Statement : contains(statement.Action, "ec2:AuthorizeSecurityGroupIngress") && try(statement.Condition.StringEquals["aws:RequestTag/Project"], "") == local.prefix && try(statement.Resource, "") == "arn:aws:ec2:ap-northeast-2:${local.account}:security-group-rule/*"])
+    error_message = "New SG-rule authorization must be separate from existing SG ResourceTag checks."
+  }
+  assert {
     condition     = alltrue([for r in aws_iam_role_policy.cd : length(r.policy) < 10240]) && alltrue([for p in aws_iam_policy.node_boundary : length(p.policy) < 6144])
     error_message = "Respect IAM inline/managed policy size limits."
   }

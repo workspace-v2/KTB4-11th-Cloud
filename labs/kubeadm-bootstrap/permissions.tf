@@ -31,6 +31,7 @@ locals {
     { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "${local.bucket_arn}/${local.state_key}.tflock" }
   ]
   mutation_statements = [
+    { Effect = "Allow", Action = ["ec2:AuthorizeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:security-group-rule/*", Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix } } },
     { Effect = "Allow", Action = ["ec2:ValidateSecurityGroupQuotasForInterface"], Resource = "arn:aws:ec2:ap-northeast-2:${local.account}:security-group/*", Condition = { StringEquals = { "ec2:ResourceTag/Project" = local.prefix } } },
     { Effect = "Allow", Action = ["iam:TagRole"], Resource = [for role in local.node_roles : "arn:aws:iam::${local.account}:role/${local.prefix}-node-${role}"], Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix }, "ForAllValues:StringEquals" = { "aws:TagKeys" = ["Project", "Owner", "Issue", "ExpiresAt", "ManagedBy", "Environment"] }, Null = { "aws:TagKeys" = "false" } } },
     { Effect = "Allow", Action = ["iam:TagInstanceProfile"], Resource = [for role in local.node_roles : "arn:aws:iam::${local.account}:instance-profile/${local.prefix}-node-${role}"], Condition = { StringEquals = { "aws:RequestTag/Project" = local.prefix }, "ForAllValues:StringEquals" = { "aws:TagKeys" = ["Project", "Owner", "Issue", "ExpiresAt", "ManagedBy", "Environment"] }, Null = { "aws:TagKeys" = "false" } } },
