@@ -35,15 +35,16 @@ variable "lab_domain" {
   }
 }
 locals {
-  account    = var.expected_account_id
-  prefix     = var.name_prefix
-  bucket     = "${local.prefix}-state-${local.account}"
-  bucket_arn = "arn:aws:s3:::${local.bucket}"
-  state_key  = "kubeadm/terraform.tfstate"
-  roles      = toset(["plan", "apply", "cleanup"])
-  node_roles = toset(["control", "worker", "data"])
-  parameters = { control = "/${local.prefix}/join/control", worker = "/${local.prefix}/join/worker" }
-  param_arns = { for k, p in local.parameters : k => "arn:aws:ssm:ap-northeast-2:${local.account}:parameter${p}" }
+  account               = var.expected_account_id
+  prefix                = var.name_prefix
+  github_subject_prefix = "repo:workspace-v2@350646484/KTB4-11th-Cloud@1463372368"
+  bucket                = "${local.prefix}-state-${local.account}"
+  bucket_arn            = "arn:aws:s3:::${local.bucket}"
+  state_key             = "kubeadm/terraform.tfstate"
+  roles                 = toset(["plan", "apply", "cleanup"])
+  node_roles            = toset(["control", "worker", "data"])
+  parameters            = { control = "/${local.prefix}/join/control", worker = "/${local.prefix}/join/worker" }
+  param_arns            = { for k, p in local.parameters : k => "arn:aws:ssm:ap-northeast-2:${local.account}:parameter${p}" }
 }
 data "aws_route53_zone" "lab" {
   zone_id      = var.hosted_zone_id
@@ -117,7 +118,7 @@ resource "aws_iam_role" "cd" {
   name     = "${local.prefix}-cd-${each.key}"
   assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Federated = var.oidc_provider_arn }, Action = "sts:AssumeRoleWithWebIdentity", Condition = { StringEquals = {
     "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-    "token.actions.githubusercontent.com:sub" = each.key == "plan" ? "repo:workspace-v2/KTB4-11th-Cloud:ref:refs/heads/main" : "repo:workspace-v2/KTB4-11th-Cloud:environment:stockspoon-kubeadm-${each.key}"
+    "token.actions.githubusercontent.com:sub" = each.key == "plan" ? "${local.github_subject_prefix}:ref:refs/heads/main" : "${local.github_subject_prefix}:environment:stockspoon-kubeadm-${each.key}"
   } } }] })
   max_session_duration = 3600
   lifecycle {
