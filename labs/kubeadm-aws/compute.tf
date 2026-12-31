@@ -45,7 +45,7 @@ resource "aws_instance" "node" {
   vpc_security_group_ids      = [aws_security_group.role[each.value.role].id]
   iam_instance_profile        = aws_iam_instance_profile.node[each.value.role].name
   user_data_replace_on_change = true
-  user_data_base64            = lookup(var.retained_node_bootstrap, each.key, base64gzip(local.bootstrap[each.key]))
+  user_data_base64            = nonsensitive(lookup(var.retained_node_bootstrap, each.key, base64gzip(local.bootstrap[each.key])))
   lifecycle {
     precondition {
       condition     = length(base64gzip(local.bootstrap[each.key])) <= 21844
