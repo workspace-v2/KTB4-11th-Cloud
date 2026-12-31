@@ -1,0 +1,26 @@
+# StockSpoon 격리 kubeadm workload
+
+선행 #25의 설치/IaC에 #27의 원격 state/CD/TLS/비밀 전달을 연결했다. [기반 준비와 전체 실행·정리 절차](../kubeadm-bootstrap/README.md)가 최신 기준이다. **코드/plan/모의검증만 수행했으며 실제 AWS 생성·가입·배포는 실행하지 않았다.**
+
+이 root는 전용 VPC/3AZ·CP3/worker3/data1·API NLB/앱 ALB·registry·data EBS·전용 app alias를 소유한다. bootstrap의 S3/KMS/CD 역할·TLS 인증서·검증 CNAME은 이 state에 넣지 않는다. 기존 Cloud main apply/root mapping을 변경하지 않는다.
+
+- 계정/Canonical ARM64 AMI·3AZ·전용prefix·/32·IMDSv2/hop1·암호화·Standardcredit를 확인한다. CP/worker/data 역할은 각각 별도 boundary/정책을 요구한다.
+- raw 코드 bootstrap은gzip+base64 user-data로 전달하고 압축된16KiB 상한을 검사한다. token/certkey 값은 user-data/state에 없다. data 볼륨은 자동 format하지 않는다.
+- `cluster.py`는 init/CPjoin/workerjoin CA pin·기존 상태 덮어쓰기 거절·private 파일/폐기를 제공한다. `join_secrets.py`는 역할별 단기 SecureString을 제한된 KMS로 전송한다. 실제 쓰기는 `--execute`가 있어야 한다.
+- `execution_gate.py`와`release.py`는 required reviewer/main branch·private savedplan 출처/hash/기한·승인/백업 확인과 workload-only 정리를 제공한다. 현재 GitHub 환경/역할/변수는 아직 미설정이므로 실제 release는 준비 완료 상태가 아니다.
+- 인증서/zone/허용IP가 없는 기존 로컬 승인 전 plan과, 발급 후 TLS/alias를 추가하는 remote plan을 구분한다. 존재하지 않는 certificate ARN으로 성공을 꾸미지 않는다.
+
+```bash
+terraform -chdir=labs/kubeadm-aws init -backend=false -input=false -lockfile=readonly
+terraform -chdir=labs/kubeadm-aws fmt -check -recursive
+terraform -chdir=labs/kubeadm-aws validate
+terraform -chdir=labs/kubeadm-aws test -no-color
+bash -n labs/kubeadm-aws/scripts/prepare-node.sh
+python3 -m unittest discover -s labs/kubeadm-aws/tests -p 'test_*.py' -v
+```
+
+이 검증은 mock/단위검사다. 실제 ASG/EC2·네트워크/SSM·etcd/서비스 HA·SecureString 발행/회복 검증을 대신하지 않는다. 새 로컬 state의 실제 plan도 기존 자원/운영 state나 IAM apply 권한을 보장하지 않는다. source state에 비밀/계정 raw 자료를 남기지 않는다. 실제 plan/TF state는0700 경로/0600 파일로 제한한다.
+
+bootstrap 후 CD는 private manifest를 읽고 임시 실행 디렉터리에만 `backend.tf`를 생성해 S3 `use_lockfile=true`로 초기화한다. source 디렉터리의 local 초기 검토 state를 운영에 사용하지 않는다. CD는 manual/main/기본 비활성으로 준비했고 실제 source YAML 존재와 환경 보호 설정은 별개로 검사한다.
+
+다음은 구체 bootstrap 생성·GitHub 보호 설정·비용/정리 승인을 받은 뒤에만 진행한다. 설치/배포와 증거를 다시 확인하기 전 클러스터 구축/전환 완료로 기록하지 않는다.
