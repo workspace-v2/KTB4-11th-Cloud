@@ -91,7 +91,7 @@ def prerequisites(account, zone, key_arn, certificate_arn):
     allow(['acm:DescribeCertificate', 'acm:ListTagsForCertificate'], certificate_arn)
     allow(['acm:AddTagsToCertificate'], certificate_arn,
           {'StringEquals': {'aws:RequestTag/Project': PREFIX, 'aws:RequestTag/Component': 'bootstrap'}})
-    allow(['route53:GetHostedZone', 'route53:ListResourceRecordSets'], f'arn:aws:route53:::hostedzone/{zone}')
+    allow(['route53:GetHostedZone', 'route53:ListResourceRecordSets', 'route53:ListTagsForResource'], f'arn:aws:route53:::hostedzone/{zone}')
     allow(['route53:GetChange'], 'arn:aws:route53:::change/*')
     allow(['route53:ChangeResourceRecordSets'], f'arn:aws:route53:::hostedzone/{zone}',
           {'ForAllValues:StringEquals': {'route53:ChangeResourceRecordSetsRecordTypes': ['CNAME'],

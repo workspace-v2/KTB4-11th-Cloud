@@ -14,7 +14,7 @@ import tempfile
 from seed import PREFIX, REGION, ENVIRONMENT, REPOSITORY, SEEDS, configuration, prerequisites, settings, import_ids
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'kubeadm-aws/scripts'))
 from execution_gate import protected, validate_metadata
-from release import aws, command
+from release import aws, command, CommandFailure
 
 
 def context(env):
@@ -176,6 +176,9 @@ if __name__ == '__main__':
     os.umask(0o077)
     try:
         gate(os.environ) if a.phase == 'gate' else run(a.phase, os.environ)
+    except CommandFailure as exc:
+        print('Bootstrap stopped: ' + str(exc), file=sys.stderr)
+        sys.exit(1)
     except Exception as exc:
         print('Bootstrap stopped (' + type(exc).__name__ + '); raw AWS/Terraform output suppressed', file=sys.stderr)
         sys.exit(1)
