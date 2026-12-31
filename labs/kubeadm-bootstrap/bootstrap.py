@@ -83,7 +83,7 @@ def check_seed(c, e):
             or cert.get('DomainName') != 'stockspoon-lab.pattie.cloud'
             or set(cert.get('SubjectAlternativeNames', [])) != {'stockspoon-lab.pattie.cloud'}
             or cert.get('Status') not in ('PENDING_VALIDATION', 'ISSUED')
-            or cert.get('KeyAlgorithm') != 'RSA_2048'
+            or str(cert.get('KeyAlgorithm', '')).replace('-', '_') != 'RSA_2048'
             or not cert.get('DomainValidationOptions')
             or any(v.get('ValidationMethod') != 'DNS' for v in cert['DomainValidationOptions'])
             or cert.get('Options', {}).get('Export', 'DISABLED') != 'DISABLED'

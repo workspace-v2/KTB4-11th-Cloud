@@ -20,7 +20,7 @@ python3 labs/kubeadm-bootstrap/seed.py --account "$LAB_ACCOUNT" --zone "$LAB_ZON
 - 별도 승인된 전용 KMS 대칭 키1개와 `stockspoon-lab.pattie.cloud` public/DNS ACM 인증서1개. 키의 설명·origin/spec/usage·단일리전·rotation·기본 policy와 양쪽 tags는 renderer의 owner_assets와 일치해야 한다. ACM은 RSA2048·단일 승인 domain/SAN·DNS·export disabled 상태로 준비한다. 실제 생성/초기 tagging은 계정 소유자 권한으로 수행하고 반환된 정확한 두 ARN을 private 원장에 고정한다. 임시 CD 역할에 CreateKey/RequestCertificate를 부여하지 않는다.
 - `stockspoon-lab25-bootstrap-once` 임시 역할. renderer의 정확한 OIDC trust와 inline permission policy를 검토 후 적용한다. 기존 GitHub OIDC issuer를 사용하고 운영 역할을 수정하지 않는다.
 - `stockspoon-kubeadm-bootstrap` 보호환경: required human reviewer, main branch only, admin bypass=false. solo owner self-review 허용안이며 AI가 승인을 수행하지 않는다. GitHub 요금제/권한에 따라 해당 보호 기능이 실제 가능한지 확인한다.
-- 변수 `AWS_KUBEADM_LAB_ACCOUNT_ID`, `LAB_BOOTSTRAP_ZONE_ID`, `LAB_BOOTSTRAP_ROLE_ARN`, `LAB_JOIN_KEY_ARN`, `LAB_TLS_CERTIFICATE_ARN`; `LAB_BOOTSTRAP_CD_ENABLED`는 초기 false다. 활성화는 코드·정책·비용·선행 설정 검토 뒤 별도 승인한다. workload의 기존 활성화 flag는 계속 false로 유지한다.
+- Repository Secrets에 `AWS_KUBEADM_LAB_ACCOUNT_ID`, `LAB_BOOTSTRAP_ZONE_ID`, `LAB_BOOTSTRAP_ROLE_ARN`, `LAB_JOIN_KEY_ARN`, `LAB_TLS_CERTIFICATE_ARN`을 저장한다. metadata는 AWS 자격증명은 아니지만 공개 CI 로그에 실제 ID를 남기지 않으려는 프로젝트 규칙에 따라 자동 마스킹한다. 활성화 flag만 일반 variable로 두며 `LAB_BOOTSTRAP_CD_ENABLED`는 초기 false다. 활성화는 코드·정책·비용·선행 설정 검토 뒤 별도 승인한다. workload의 기존 활성화 flag는 계속 false로 유지한다.
 
 선행 bucket 및4개 보호설정과 전용 KMS/ACM을 합쳐 기존 Terraform 주소7개로 import한다. 소유자 준비 항목이2개 늘었지만 전체 기반20개 안에서 생성 주체만 분리했으며 추가 키/인증서를 도입하지 않는다. bucket tags는 provider의 기존 Issue27 태그와 같아야 한다. 임시 역할은20개 기반 자원 밖에서 사람이 관리하며 소유자·ARN·생성/만료·회수 여부를 private 원장에 기록한다.
 
