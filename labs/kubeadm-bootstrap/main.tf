@@ -86,11 +86,18 @@ resource "aws_s3_bucket_policy" "state" {
   policy = jsonencode({ Version = "2012-10-17", Statement = [{ Sid = "TLSOnly", Effect = "Deny", Principal = "*", Action = "s3:*", Resource = [local.bucket_arn, "${local.bucket_arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } } }] })
 }
 resource "aws_kms_key" "join" {
-  description             = "Role-separated temporary kubeadm SecureString envelopes"
-  deletion_window_in_days = 7
-  enable_key_rotation     = true
-  policy                  = jsonencode({ Version = "2012-10-17", Statement = [{ Sid = "AccountIAMDelegation", Effect = "Allow", Principal = { AWS = "arn:aws:iam::${local.account}:root" }, Action = "kms:*", Resource = "*" }] })
-  lifecycle { prevent_destroy = true }
+  bypass_policy_lockout_safety_check = false
+  description                        = "Role-separated temporary kubeadm SecureString envelopes"
+  deletion_window_in_days            = 7
+  enable_key_rotation                = true
+  policy                             = jsonencode({ Version = "2012-10-17", Statement = [{ Sid = "AccountIAMDelegation", Effect = "Allow", Principal = { AWS = "arn:aws:iam::${local.account}:root" }, Action = "kms:*", Resource = "*" }] })
+  lifecycle {
+    prevent_destroy = true
+    # Provider6.65 cannot read these request-only values after import; its own
+    # import tests ignore both. Live policy, rotation and tags remain managed.
+    # CD IAM independently restricts PutKeyPolicy to bypass=false.
+    ignore_changes = [bypass_policy_lockout_safety_check, deletion_window_in_days]
+  }
 }
 resource "aws_kms_alias" "join" {
   name          = "alias/${local.prefix}-join"
