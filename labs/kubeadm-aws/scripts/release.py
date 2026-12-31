@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from execution_gate import validate_metadata, cleanup_review, approved_digest
-from review_plan import review
+from review_plan import review, pinned_state
 
 
 class CommandFailure(RuntimeError):
@@ -83,14 +83,20 @@ def main():
         key=f'reviews/{sha}/{run}/{a.operation}'
         planfile=work/'review.tfplan';metafile=work/'review.json'
         if a.phase=='plan':
-            inputs={'expected_account_id':account,'ami_id':os.environ['LAB_AMI'],'availability_zones':json.loads(os.environ['LAB_AZS']),'owner':os.environ['LAB_OWNER'],'expires_at':(datetime.now(timezone.utc)+timedelta(hours=24)).isoformat(),'certificate_arn':manifest['certificate_arn'],'hosted_zone_id':manifest['hosted_zone_id'],'client_cidrs':json.loads(os.environ['LAB_CLIENT_CIDRS'])}
+            retained={}
+            recovery_digest=os.environ.get('LAB_RESUME_STATE_SHA256','')
+            if a.operation=='apply' and recovery_digest:
+                snapshot=work/'recovery-state.json'
+                command(['aws','s3','cp',f's3://{bucket}/kubeadm/terraform.tfstate',str(snapshot),'--only-show-errors'])
+                retained=pinned_state(snapshot.read_bytes(),recovery_digest,account)
+            inputs={'expected_account_id':account,'ami_id':os.environ['LAB_AMI'],'availability_zones':json.loads(os.environ['LAB_AZS']),'owner':os.environ['LAB_OWNER'],'expires_at':os.environ.get('LAB_EXPIRES_AT') or (datetime.now(timezone.utc)+timedelta(hours=24)).isoformat(),'certificate_arn':manifest['certificate_arn'],'hosted_zone_id':manifest['hosted_zone_id'],'client_cidrs':json.loads(os.environ['LAB_CLIENT_CIDRS'])}
             (work/'inputs.json').write_text(json.dumps(inputs))
             cmd=['terraform','-chdir='+str(root),'plan','-input=false','-lock-timeout=60s','-var-file='+str(work/'inputs.json'),'-out='+str(planfile)]
             if a.operation=='cleanup':cmd.append('-destroy')
             command(cmd)
             plan=json.loads(command(['terraform','-chdir='+str(root),'show','-json',str(planfile)]))
-            summary=review(plan) if a.operation=='apply' else cleanup_review(plan)
-            metadata={'source_sha':sha,'run_id':run,'operation':a.operation,'sha256':hashlib.sha256(planfile.read_bytes()).hexdigest(),'expires_at':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),'summary':summary}
+            summary=review(plan,retained=retained) if a.operation=='apply' else cleanup_review(plan)
+            metadata={'source_sha':sha,'run_id':run,'operation':a.operation,'sha256':hashlib.sha256(planfile.read_bytes()).hexdigest(),'expires_at':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),'summary':summary,'retained':retained}
             metafile.write_text(json.dumps(metadata))
             command(['aws','s3','cp',str(planfile),f's3://{bucket}/{key}.tfplan','--sse','AES256','--only-show-errors'])
             command(['aws','s3','cp',str(metafile),f's3://{bucket}/{key}.json','--sse','AES256','--only-show-errors'])
@@ -106,7 +112,7 @@ def main():
             approved_digest(metadata,os.environ.get('LAB_EXPECTED_PLAN_SHA256'))
             validate_metadata(metadata,planfile.read_bytes(),sha,run,a.operation)
             plan=json.loads(command(['terraform','-chdir='+str(root),'show','-json',str(planfile)]))
-            if a.operation=='apply':review(plan)
+            if a.operation=='apply':review(plan,retained=metadata.get('retained',{}))
             else:
                 cleanup_review(plan)
                 # Explicit cleanup approval covers lab-only image/temporary-secret removal.

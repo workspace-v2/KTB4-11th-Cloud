@@ -33,6 +33,8 @@ jobs:
       LAB_AZS: ${{ vars.AWS_KUBEADM_LAB_AZS }}
       LAB_OWNER: ${{ vars.AWS_KUBEADM_LAB_OWNER }}
       LAB_CLIENT_CIDRS: ${{ vars.LAB_CLIENT_CIDRS }}
+      LAB_EXPIRES_AT: ${{ vars.LAB_EXPIRES_AT }}
+      LAB_RESUME_STATE_SHA256: ${{ vars.LAB_RESUME_STATE_SHA256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739

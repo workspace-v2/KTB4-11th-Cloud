@@ -4,13 +4,23 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 import json
+import hashlib
+import re
 from pathlib import Path
 
 
-def review(plan, now=None):
+def review(plan, now=None, retained=None):
     changes = [r for r in plan.get('resource_changes', []) if r.get('mode') == 'managed']
-    if not changes or any(r['change']['actions'] != ['create'] for r in changes):
-        raise ValueError('Only a fresh create-only lab plan is accepted; no update/delete/replace')
+    retained = retained or {}
+    if not changes or any(r['change']['actions'] not in (['create'], ['no-op']) for r in changes):
+        raise ValueError('Only create or pinned unchanged lab resources; no update/delete/replace')
+    unchanged = [r for r in changes if r['change']['actions'] == ['no-op']]
+    if {r.get('address') for r in unchanged} != set(retained):
+        raise ValueError('Retained resource set differs from the pinned state')
+    for r in unchanged:
+        change = r['change']
+        if change.get('before') != change.get('after') or change.get('before', {}).get('id') != retained.get(r['address']):
+            raise ValueError('Retained resource identity or attributes changed')
     expected = {f'cp-{i}' for i in range(1,4)}|{f'worker-{i}' for i in range(1,4)}|{'data'}
     nodes = [r for r in changes if r['type']=='aws_instance']
     if {r['index'] for r in nodes} != expected:
@@ -53,11 +63,53 @@ def review(plan, now=None):
     unknown=plan.get('errored',False)
     if unknown:raise ValueError('Terraform plan contains errors')
     counts=Counter(r['type'] for r in changes)
-    return {'review_only':True,'apply_authorized':False,'managed_creates':len(changes),'updates':0,'deletes':0,'replacements':0,
+    return {'review_only':True,'apply_authorized':False,'managed_creates':sum(r['change']['actions'] == ['create'] for r in changes),'retained_noops':len(unchanged),'updates':0,'deletes':0,'replacements':0,
             'types':dict(sorted(counts.items())),'EC2_count':len(nodes),'account_suffix':variables['expected_account_id'][-4:],
             'availability_zones':variables['availability_zones'],'expires_at':variables['expires_at'],
             'https_inputs_present':variables.get('certificate_arn') is not None and bool(variables.get('client_cidrs')),
             'not_proven':['IAM apply permissions','remote state/CD apply readiness','runtime health/HA','datastore mount/data','TLS route when certificate not specified']}
+
+
+def pinned_state(raw, expected_digest, account):
+    if not re.fullmatch(r'[0-9a-f]{64}', expected_digest or '') or hashlib.sha256(raw).hexdigest() != expected_digest:
+        raise ValueError('Recovery state differs from the independently reviewed snapshot')
+    state = json.loads(raw)
+    rows = []
+    for resource in state.get('resources', []):
+        if resource.get('mode') != 'managed':
+            continue
+        if resource.get('module'):
+            raise ValueError('Unexpected module in recovery state')
+        for instance in resource.get('instances', []):
+            attrs = instance['attributes']
+            address = resource['type'] + '.' + resource['name']
+            if 'index_key' in instance:
+                address += '[' + json.dumps(instance['index_key']) + ']'
+            rows.append((resource['type'], address, attrs))
+    ids = {attrs.get('id') for _, _, attrs in rows}
+    forbidden = {'aws_s3_bucket', 'aws_kms_key', 'aws_kms_alias', 'aws_acm_certificate', 'aws_iam_policy', 'aws_iam_openid_connect_provider'}
+    result = {}
+    for kind, address, attrs in rows:
+        if kind in forbidden or not attrs.get('id'):
+            raise ValueError('Bootstrap or unknown identity in recovery state')
+        tags = attrs.get('tags_all') or attrs.get('tags') or {}
+        owned = tags.get('Project') == 'stockspoon-lab25'
+        if kind == 'aws_iam_role_policy_attachment':
+            owned = attrs.get('role') in {'stockspoon-lab25-node-' + r for r in ('control', 'worker', 'data')} and attrs.get('policy_arn') in {f'arn:aws:iam::{account}:policy/stockspoon-lab25-{r}-boundary' for r in ('control', 'worker', 'data')}
+        elif kind in ('aws_route', 'aws_route_table_association'):
+            owned = attrs.get('route_table_id') in ids
+        elif kind == 'aws_volume_attachment':
+            owned = attrs.get('volume_id') in ids and attrs.get('instance_id') in ids
+        elif kind == 'aws_lb_target_group_attachment':
+            owned = attrs.get('target_id') in ids and '/stockspoon-lab25-' in attrs.get('target_group_arn', '')
+        elif kind == 'aws_route53_record':
+            owned = attrs.get('name', '').rstrip('.') == 'stockspoon-lab.pattie.cloud' and attrs.get('type') == 'A'
+        if not owned:
+            raise ValueError('Unowned resource in recovery state')
+        result[address] = attrs['id']
+    if not result:
+        raise ValueError('Recovery snapshot contains no retained resources')
+    return result
 
 
 if __name__=='__main__':

@@ -47,3 +47,33 @@ class PlanReviewRejectsUnsupported(unittest.TestCase):
     def test_rejects_unreviewed_identity_resource(self):
         self.plan['resource_changes'].append({'mode':'managed','type':'aws_iam_user','name':'unreviewed','change':{'actions':['create'],'after':{}}})
         with self.assertRaises(ValueError):m.review(self.plan,self.now)
+
+
+class PinnedResume(unittest.TestCase):
+    setUp = PlanReview.setUp
+    def partial(self):
+        row = next(r for r in self.plan['resource_changes'] if r['type']=='aws_vpc')
+        row['address']='aws_vpc.lab'
+        attrs={'id':'vpc-synthetic','tags_all':{'Project':'stockspoon-lab25'}}
+        row['change']={'actions':['no-op'],'before':copy.deepcopy(attrs),'after':copy.deepcopy(attrs)}
+        return row, {'aws_vpc.lab':'vpc-synthetic'}
+    def test_requires_exact_retained_resource_and_identity(self):
+        row, retained=self.partial()
+        self.assertEqual(m.review(self.plan,self.now,retained)['retained_noops'],1)
+        for expected in ({},{'aws_vpc.lab':'different-id'},{**retained,'aws_subnet.extra':'subnet-synthetic'}):
+            with self.assertRaises(ValueError):m.review(self.plan,self.now,expected)
+    def test_resume_never_allows_updates_or_changed_noop(self):
+        row, retained=self.partial()
+        row['change']['after']['id']='changed'
+        with self.assertRaises(ValueError):m.review(self.plan,self.now,retained)
+        row['change']['actions']=['update']
+        with self.assertRaises(ValueError):m.review(self.plan,self.now,retained)
+    def test_snapshot_hash_and_ownership_must_match(self):
+        import json,hashlib
+        state={'resources':[{'mode':'managed','type':'aws_vpc','name':'lab','instances':[{'attributes':{'id':'vpc-synthetic','tags_all':{'Project':'stockspoon-lab25'}}}]}]}
+        raw=json.dumps(state).encode();digest=hashlib.sha256(raw).hexdigest()
+        self.assertEqual(m.pinned_state(raw,digest,'123456789012'),{'aws_vpc.lab':'vpc-synthetic'})
+        with self.assertRaises(ValueError):m.pinned_state(raw,'0'*64,'123456789012')
+        state['resources'][0]['instances'][0]['attributes']['tags_all']['Project']='production'
+        raw=json.dumps(state).encode()
+        with self.assertRaises(ValueError):m.pinned_state(raw,hashlib.sha256(raw).hexdigest(),'123456789012')

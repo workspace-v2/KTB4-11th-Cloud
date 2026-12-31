@@ -41,6 +41,10 @@ run "protected_state_and_roles" {
     error_message = "Only apply may tag the pinned node identities."
   }
   assert {
+    condition     = anytrue([for statement in jsondecode(aws_iam_role_policy.cd["apply"].policy).Statement : contains(statement.Action, "ec2:CreateSubnet") && try(statement.Condition.StringEquals["ec2:ResourceTag/Project"], "") == local.prefix]) && anytrue([for statement in jsondecode(aws_iam_role_policy.cd["apply"].policy).Statement : contains(statement.Action, "ec2:RunInstances") && try(statement.Condition.StringEquals["ec2:Owner"], "") == "099720109477"])
+    error_message = "Existing VPCs and AMIs need resource-context authorization, not creation request tags."
+  }
+  assert {
     condition     = alltrue([for r in aws_iam_role_policy.cd : length(r.policy) < 10240]) && alltrue([for p in aws_iam_policy.node_boundary : length(p.policy) < 6144])
     error_message = "Respect IAM inline/managed policy size limits."
   }
