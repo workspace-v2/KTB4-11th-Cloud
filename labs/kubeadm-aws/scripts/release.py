@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from execution_gate import validate_metadata, cleanup_review
+from execution_gate import validate_metadata, cleanup_review, approved_digest
 from review_plan import review
 
 
@@ -60,7 +60,7 @@ def aws(service, operation, request):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('phase',choices=['plan','execute']);p.add_argument('--operation',choices=['apply','cleanup'],required=True);a=p.parse_args();os.umask(0o077)
-    account=os.environ['LAB_ACCOUNT'];bucket=os.environ['LAB_STATE_BUCKET'];sha=os.environ['GITHUB_SHA'];run=os.environ['GITHUB_RUN_ID'];prefix='stockspoon-lab25'
+    account=os.environ['LAB_ACCOUNT'];bucket=os.environ['LAB_STATE_BUCKET'];sha=os.environ['GITHUB_SHA'];run=os.environ['GITHUB_RUN_ID']+'/'+os.environ['GITHUB_RUN_ATTEMPT'];prefix='stockspoon-lab25'
     if os.environ.get('GITHUB_REPOSITORY')!='workspace-v2/KTB4-11th-Cloud' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise ValueError('Only the reviewed main repository/ref')
     if bucket!=f'{prefix}-state-{account}':raise ValueError('Unreviewed backend bucket')
     if aws('sts','get-caller-identity',{})['Account']!=account:raise ValueError('Wrong account')
@@ -94,13 +94,17 @@ def main():
             metafile.write_text(json.dumps(metadata))
             command(['aws','s3','cp',str(planfile),f's3://{bucket}/{key}.tfplan','--sse','AES256','--only-show-errors'])
             command(['aws','s3','cp',str(metafile),f's3://{bucket}/{key}.json','--sse','AES256','--only-show-errors'])
+            with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+                output.write('plan_sha256='+metadata['sha256']+'\n')
             print(json.dumps(summary))
         else:
             if os.environ.get('LAB_EXECUTION_ENABLED')!='true' or os.environ.get('LAB_CONFIRM')!=prefix:raise ValueError('Execution disabled or lab confirmation missing')
             if a.operation=='cleanup' and os.environ.get('LAB_BACKUP_ACK')!='true':raise ValueError('Backup/evidence acknowledgement required')
             command(['aws','s3','cp',f's3://{bucket}/{key}.tfplan',str(planfile),'--only-show-errors'])
             command(['aws','s3','cp',f's3://{bucket}/{key}.json',str(metafile),'--only-show-errors'])
-            validate_metadata(json.loads(metafile.read_text()),planfile.read_bytes(),sha,run,a.operation)
+            metadata=json.loads(metafile.read_text())
+            approved_digest(metadata,os.environ.get('LAB_EXPECTED_PLAN_SHA256'))
+            validate_metadata(metadata,planfile.read_bytes(),sha,run,a.operation)
             plan=json.loads(command(['terraform','-chdir='+str(root),'show','-json',str(planfile)]))
             if a.operation=='apply':review(plan)
             else:
@@ -117,4 +121,6 @@ def main():
             print('Approved workload '+a.operation+' finished; bootstrap remains retained')
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    try:main()
+    except CommandFailure as error:raise SystemExit(str(error))

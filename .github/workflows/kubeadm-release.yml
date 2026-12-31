@@ -24,9 +24,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      plan_sha256: ${{ steps.review.outputs.plan_sha256 }}
     env:
-      LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
-      LAB_STATE_BUCKET: ${{ vars.LAB_STATE_BUCKET }}
+      LAB_ACCOUNT: ${{ secrets.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+      LAB_STATE_BUCKET: ${{ secrets.LAB_STATE_BUCKET }}
       LAB_AMI: ${{ vars.AWS_KUBEADM_LAB_AMI_ID }}
       LAB_AZS: ${{ vars.AWS_KUBEADM_LAB_AZS }}
       LAB_OWNER: ${{ vars.AWS_KUBEADM_LAB_OWNER }}
@@ -35,14 +37,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
-          role-to-assume: ${{ vars.AWS_KUBEADM_LAB_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_KUBEADM_LAB_PLAN_ROLE_ARN }}
           aws-region: ap-northeast-2
           allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+          mask-aws-account-id: true
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
           terraform_version: 1.16.2
           terraform_wrapper: false
       - name: Plan only; private S3 review, no public raw artifacts
+        id: review
         env:
           LAB_OPERATION: ${{ inputs.operation == 'cleanup' && 'cleanup' || 'apply' }}
         run: python3 labs/kubeadm-aws/scripts/release.py plan --operation "$LAB_OPERATION" >> "$GITHUB_STEP_SUMMARY"
@@ -55,8 +59,9 @@ jobs:
       contents: read
       id-token: write
     env:
-      LAB_ACCOUNT: ${{ vars.AWS_KUBEADM_LAB_ACCOUNT_ID }}
-      LAB_STATE_BUCKET: ${{ vars.LAB_STATE_BUCKET }}
+      LAB_ACCOUNT: ${{ secrets.AWS_KUBEADM_LAB_ACCOUNT_ID }}
+      LAB_STATE_BUCKET: ${{ secrets.LAB_STATE_BUCKET }}
+      LAB_EXPECTED_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
       LAB_EXECUTION_ENABLED: ${{ vars.LAB_EXECUTION_ENABLED }}
       LAB_CONFIRM: ${{ inputs.confirm_lab }}
       LAB_BACKUP_ACK: ${{ inputs.backup_confirmed }}
@@ -85,9 +90,10 @@ jobs:
           PY
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
-          role-to-assume: ${{ inputs.operation == 'cleanup' && vars.AWS_KUBEADM_LAB_CLEANUP_ROLE_ARN || vars.AWS_KUBEADM_LAB_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ inputs.operation == 'cleanup' && secrets.AWS_KUBEADM_LAB_CLEANUP_ROLE_ARN || secrets.AWS_KUBEADM_LAB_APPLY_ROLE_ARN }}
           aws-region: ap-northeast-2
           allowed-account-ids: ${{ env.LAB_ACCOUNT }}
+          mask-aws-account-id: true
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
           terraform_version: 1.16.2
